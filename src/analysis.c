@@ -1,3 +1,18 @@
+// tir
+internal TirInst
+tir_get_inst(Tir *tir, TirInstId inst_id) {
+    debug_assert(inst_id.id != TIR_NULL.id, STR_LIT("tir get null inst"));
+    debug_assert(inst_id.id < tir->inst_count, STR_LIT("tir inst id OOB"));
+    return tir->insts[inst_id.id];
+}
+
+internal TirInstId
+tir_get_block_inst(Tir *tir, TirBlock block, u32 idx) {
+    debug_assert(block.first.id + block.count <= tir->extra_count, STR_LIT("tir block OOB"));
+    debug_assert(idx < block.count, STR_LIT("tir block idx OOB"));
+    return (TirInstId){.id = tir->extras[block.first.id + idx]};
+}
+
 // namespace
 internal Namespace *
 namespace_init(Arena *arena) {
@@ -152,6 +167,7 @@ eval_frame_init(Arena *arena, Namespace *ns, FileId file, Uir uir) {
         };
     }
     frame->control = (EvalControl){.type = EvalControl_None};
+    frame->fn_type = TYPE_ID(Type_None);
     return frame;
 }
 
@@ -199,6 +215,37 @@ eval_expect_type(AnalysisState *state, EvalFrame *frame, UirInstId inst_id, Type
     return false;
 }
 
+internal EvalValue
+eval_emit_runtime_inst(AnalysisState *state, TirInst inst) {
+    debug_assert(state->inst_count < state->inst_capacity, STR_LIT("eval TIR OOM"));
+    TirInstId inst_id = {.id = state->inst_count};
+    state->inst_count += 1;
+    state->tir_insts[inst_id.id] = inst;
+
+    debug_assert(state->tir_stack_count < state->tir_stack_capacity,
+                 STR_LIT("eval TIR stack OOM"));
+
+    state->tir_stack[state->tir_stack_count] = inst_id;
+    state->tir_stack_count += 1;
+
+    return (EvalValue){
+        .format = EvalValue_Runtime,
+        .type = inst.eval_type,
+        .runtime = inst_id,
+    };
+}
+
+internal TirBlock
+eval_alloc_tir_block(AnalysisState *state, TirInstId *ids, u32 count) {
+    debug_assert(state->extra_count + count <= state->extra_capacity, STR_LIT("tir extra OOM"));
+    TirExtraId offset = {.id = state->extra_count};
+    for (u32 i = 0; i < count; i += 1) {
+        state->tir_extras[state->extra_count + i] = ids[i].id;
+    }
+    state->extra_count += count;
+    return (TirBlock){.first = offset, .count = count};
+}
+
 typedef enum {
     EvalMode_Exec,
     EvalMode_Emit,
@@ -240,11 +287,10 @@ eval_fn_type(AnalysisState *state, EvalFrame *frame, UirInstId inst_id, EvalMode
     Flusher flusher = flusher_init(&state->scratch);
     UirInst inst = uir_get_inst(&frame->uir, inst_id);
     debug_assert(inst.type == Uir_FnType, STR_LIT("eval invalid fn type"));
-    EvalValue result;
+    EvalValue result = EVAL_VALUE_POISON;
     switch (mode) {
         case EvalMode_Emit: {
             debug_assert(false, STR_LIT("fn type in runtime block"));
-            result = EVAL_VALUE_POISON;
         } break;
         case EvalMode_Exec: {
             b32 poisoned = false;
@@ -264,9 +310,7 @@ eval_fn_type(AnalysisState *state, EvalFrame *frame, UirInstId inst_id, EvalMode
                 poisoned = true;
             }
 
-            if (poisoned) {
-                result = EVAL_VALUE_POISON;
-            } else {
+            if (!poisoned) {
                 TypeId type_id =
                     type_pool_fn(state->type_pool, args, inst.fn_type.args.count, ret_type);
                 result = eval_value_type(type_id);
@@ -445,26 +489,17 @@ eval_inst(AnalysisState *state, EvalFrame *frame, UirInstId inst_id, EvalMode mo
         } break;
 
         case Uir_FnLit: {
-            switch (mode) {
-                case EvalMode_Emit: {
-
-                } break;
-
-                case EvalMode_Exec: {
-                    TypeId fn_type;
-                    if (eval_expect_type(state, frame, inst.fn_lit.fn_type, &fn_type)) {
-                        debug_assert(type_pool_get_info(state->type_pool, fn_type).format ==
-                                         TypeFormat_Fn,
-                                     STR_LIT("fn lit invalid type"));
-                        FnId fn_id = fn_table_alloc(state->fn_table, fn_type, frame->file,
-                                                    frame->ns, frame->uir, inst_id);
-                        result = (EvalValue){
-                            .format = EvalValue_FnLit,
-                            .type = fn_type,
-                            .fn_lit = fn_id,
-                        };
-                    }
-                } break;
+            TypeId fn_type;
+            if (eval_expect_type(state, frame, inst.fn_lit.fn_type, &fn_type)) {
+                debug_assert(type_pool_get_info(state->type_pool, fn_type).format == TypeFormat_Fn,
+                             STR_LIT("fn lit invalid type"));
+                FnId fn_id = fn_table_alloc(state->fn_table, fn_type, frame->file, frame->ns,
+                                            frame->uir, inst_id);
+                result = (EvalValue){
+                    .format = EvalValue_FnLit,
+                    .type = fn_type,
+                    .fn_lit = fn_id,
+                };
             }
         } break;
 
@@ -495,6 +530,14 @@ eval_inst(AnalysisState *state, EvalFrame *frame, UirInstId inst_id, EvalMode mo
 
         case Uir_UndefLit: {
             result = (EvalValue){.format = EvalValue_Undef, .type = TYPE_ID(Type_CompUndef)};
+        } break;
+
+        case Uir_BoolLit: {
+            result = (EvalValue){
+                .format = EvalValue_Bool,
+                .type = TYPE_ID(Type_Bool),
+                .boolean = inst.bool_lit,
+            };
         } break;
 
         case Uir_FnType: {
@@ -553,6 +596,10 @@ analysis_state_init(Arena *arena, InternPool *intern_pool) {
     state->extra_count = 0;
     state->extra_capacity = ANALYSIS_TIR_EXTRA_CAPACITY;
 
+    state->tir_stack = arena_push_array(arena, TirInstId, ANALYSIS_TIR_STACK_CAPACITY);
+    state->tir_stack_count = 0;
+    state->tir_stack_capacity = ANALYSIS_TIR_STACK_CAPACITY;
+
     state->queue = (AnalysisQueue){
         .entries = arena_push_array(arena, AnalysisEntry, ANALYSIS_QUEUE_CAPACITY),
         .capacity = ANALYSIS_QUEUE_CAPACITY,
@@ -591,6 +638,8 @@ analysis_queue_fn(AnalysisState *state, FnId fn_id) {
     }
 }
 
+#include "debug_printer.c"
+
 internal EvalValue
 analysis_exec_decl(AnalysisState *state, DeclId decl_id) {
     Decl *decl = decl_table_get_decl(state->decl_table, decl_id);
@@ -621,8 +670,10 @@ analysis_exec_decl(AnalysisState *state, DeclId decl_id) {
             decl->status = DeclStatus_Done;
             decl->eval_value = value;
 
-            flusher_flush(flusher);
+            // debug
+            eval_frame_print(state->type_pool, frame);
 
+            flusher_flush(flusher);
             result = value;
         } break;
 
@@ -633,7 +684,79 @@ analysis_exec_decl(AnalysisState *state, DeclId decl_id) {
     return result;
 }
 
-#include "debug_printer.c"
+internal Tir
+analysis_emit_tir_chunk(AnalysisState *state) {
+    Tir tir = {
+        .insts = state->tir_insts,
+        .inst_count = state->inst_count,
+        .extras = state->tir_extras,
+        .extra_count = state->extra_count,
+    };
+
+    state->tir_insts += state->inst_count;
+    state->inst_capacity -= state->inst_count;
+
+    state->tir_extras += state->extra_count;
+    state->extra_capacity -= state->extra_count;
+
+    state->inst_count = 1;
+    state->extra_count = 0;
+
+    return tir;
+}
+
+internal void
+analysis_emit_fn(AnalysisState *state, FnId fn_id) {
+    Fn *fn = fn_table_get_fn(state->fn_table, fn_id);
+    switch (fn->status) {
+        case FnStatus_Ready:
+        case FnStatus_InProgress: {
+            debug_assert(false, STR_LIT("analysis fn invalid status"));
+        } break;
+
+        case FnStatus_Queued: {
+            Flusher flusher = flusher_init(&state->scratch);
+            fn->status = FnStatus_InProgress;
+
+            EvalFrame *frame = eval_frame_init(&state->scratch, fn->ns, fn->file, fn->uir);
+            frame->fn_type = fn->type;
+
+            UirInst inst = uir_get_inst(&fn->uir, fn->uir_inst);
+            debug_assert(inst.type == Uir_FnLit, STR_LIT("fn lit invalid uir type"));
+
+            b32 poisoned = false;
+            u32 stack_marker = state->tir_stack_count;
+            for (u32 i = 0; i < inst.fn_lit.body.count; i += 1) {
+                UirInstId child_id = uir_get_block_inst_id(&frame->uir, inst.fn_lit.body, i);
+                EvalValue value = eval_inst(state, frame, child_id, EvalMode_Emit);
+                if (value.format == EvalValue_Poison) {
+                    poisoned = true;
+                }
+            }
+
+            if (!poisoned) {
+                u32 count = state->tir_stack_count - stack_marker;
+                TirBlock block =
+                    eval_alloc_tir_block(state, state->tir_stack + stack_marker, count);
+                fn->body = block;
+                fn->tir = analysis_emit_tir_chunk(state);
+                fn->status = FnStatus_Done;
+            } else {
+                fn->status = FnStatus_Failed;
+            }
+
+            // debug
+            eval_frame_print(state->type_pool, frame);
+
+            state->tir_stack_count = stack_marker;
+            flusher_flush(flusher);
+        } break;
+
+        case FnStatus_Failed:
+        case FnStatus_Done: {
+        } break;
+    }
+}
 
 internal void
 analysis_analyze(AnalysisState *state) {
@@ -646,52 +769,29 @@ analysis_analyze(AnalysisState *state) {
                              STR_LIT("analysis decl status invalid"));
 
                 EvalValue value = analysis_exec_decl(state, entry.decl);
+
+                debug_assert(decl->status == DeclStatus_Done,
+                             STR_LIT("analysis decl status invalid"));
+
                 printf("Decl #%d = ", entry.decl.id);
                 eval_value_print(state->type_pool, value);
                 printf("\n\n");
             } break;
 
             case AnalysisType_Fn: {
-                printf("analysis fn id - %d\n", entry.fn.id);
                 Fn *fn = fn_table_get_fn(state->fn_table, entry.fn);
+                debug_assert(fn->status != FnStatus_Ready && fn->status != FnStatus_InProgress,
+                             STR_LIT("analysis fn status invalid"));
+                analysis_emit_fn(state, entry.fn);
 
-                switch (fn->status) {
-                    case FnStatus_Ready:
-                    case FnStatus_InProgress: {
-                        debug_assert(false, STR_LIT("analysis fn invalid status"));
-                    } break;
-
-                    case FnStatus_Queued: {
-                        Flusher flusher = flusher_init(&state->scratch);
-                        fn->status = FnStatus_InProgress;
-
-                        EvalFrame *frame =
-                            eval_frame_init(&state->scratch, fn->ns, fn->file, fn->uir);
-                        EvalValue value = eval_inst(state, frame, fn->uir_inst, EvalMode_Emit);
-
-                        switch (value.format) {
-                            case EvalValue_Runtime: {
-                                fn->tir_inst = value.runtime;
-                                fn->status = FnStatus_Done;
-                            } break;
-
-                            case EvalValue_Poison: {
-                                fn->status = FnStatus_Failed;
-                            } break;
-
-                            default: {
-                                debug_assert(false, STR_LIT("invalid fn emit result"));
-                            } break;
-                        }
-
-                        flusher_flush(flusher);
-                    } break;
-
-                    case FnStatus_Failed:
-                    case FnStatus_Done: {
-                    } break;
+                printf("analysis fn id - %d\n", entry.fn.id);
+                if (fn->status == FnStatus_Done) {
+                    for (u32 i = 0; i < fn->body.count; i += 1) {
+                        TirInstId inst_id = tir_get_block_inst(&fn->tir, fn->body, i);
+                        tir_print(&fn->tir, state->type_pool, inst_id, 0);
+                    }
                 }
-
+                printf("\n");
             } break;
         }
     }

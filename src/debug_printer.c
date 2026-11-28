@@ -340,6 +340,23 @@ type_print(TypePool *pool, TypeId id) {
 }
 
 internal void
+tir_print(Tir *tir, TypePool *type_pool, TirInstId inst_id, u32 indent) {
+    debug_assert(inst_id.id != TIR_NULL.id, STR_LIT("tir null inst print"));
+    for (u32 i = 0; i < indent; i += 1) {
+        printf("%.*s", (int)uir_fmt_indent.len, uir_fmt_indent.bytes);
+    }
+
+    TirInst inst = tir_get_inst(tir, inst_id);
+    printf("%%%d: ", inst_id.id);
+    type_print(type_pool, inst.eval_type);
+    printf(" = ");
+    switch (inst.type) {
+        case Tir_FnArg: {
+        } break;
+    }
+}
+
+internal void
 eval_value_print(TypePool *type_pool, EvalValue val) {
     switch (val.format) {
         case EvalValue_Pending: {
@@ -397,4 +414,5 @@ eval_frame_print(TypePool *type_pool, EvalFrame *frame) {
         eval_value_print(type_pool, frame->values[i]);
         printf("\n");
     }
+    printf("\n");
 }

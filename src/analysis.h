@@ -10,8 +10,12 @@ typedef struct {
 
 typedef enum {
     Tir_FnArg,
-    Tir_NumLit,
 } TirType;
+
+typedef struct {
+    TirExtraId first;
+    u32 count;
+} TirBlock;
 
 typedef struct {
     u32 pos;
@@ -21,6 +25,8 @@ typedef struct {
     union {
         b32 bool_lit;
         u64 num_lit;
+
+        TirBlock block;
     };
 } TirInst;
 
@@ -97,7 +103,7 @@ typedef struct {
 
     // filled only for done status
     Tir tir;
-    TirInstId tir_inst;
+    TirBlock body;
 } Fn;
 
 typedef struct {
@@ -214,6 +220,8 @@ typedef struct {
     EvalValue *values; // length is equal to uir insts
 
     EvalControl control;
+
+    TypeId fn_type; // only in case of emit mode
 } EvalFrame;
 
 // analysis
@@ -255,15 +263,20 @@ typedef struct {
     u32 extra_count;
     u32 extra_capacity;
 
+    TirInstId *tir_stack;
+    u32 tir_stack_count;
+    u32 tir_stack_capacity;
+
     AnalysisQueue queue;
 
     Message messages[EVAL_MAX_MESSAGE_COUNT];
     u32 message_count;
 } AnalysisState;
 
-#define ANALYSIS_SCRATCH_SIZE (4 * KB)
+#define ANALYSIS_SCRATCH_SIZE (4 * MB)
 #define ANALYSIS_TIR_INST_CAPACITY 4096
 #define ANALYSIS_TIR_EXTRA_CAPACITY 4096
+#define ANALYSIS_TIR_STACK_CAPACITY 4096
 #define ANALYSIS_QUEUE_CAPACITY 2048
 
 internal AnalysisState *

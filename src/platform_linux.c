@@ -60,31 +60,41 @@ main(void) {
     while (parser_peek_token(parser, 0).type != Token_Eof) {
         AstNodeId top_decl = parser_parse_toplevel(parser);
         ast_print_tree(&parser->ast, intern_pool, top_decl, 0, true);
+        if (top_decl.id != AST_POISON.id) {
+            AstNode node = ast_get_node(&parser->ast, top_decl);
+            switch (node.type) {
+                case Ast_VarDecl:
+                case Ast_ConstDecl: {
+                    UirInstId uir_inst =
+                        uir_lower_global(uir_lower, file_id, &parser->ast, top_decl);
+                    Uir uir = uir_lower_emit_chunk(uir_lower);
+                    uir_print(&uir, intern_pool, uir_inst, 0);
 
-        AstNode node = ast_get_node(&parser->ast, top_decl);
-        switch (node.type) {
-            case Ast_VarDecl:
-            case Ast_ConstDecl: {
-                UirInstId uir_inst = uir_lower_global(uir_lower, file_id, &parser->ast, top_decl);
-                Uir uir = uir_lower_emit_chunk(uir_lower);
-                uir_print(&uir, intern_pool, uir_inst, 0);
+                    b32 is_const = node.type == Ast_ConstDecl;
+                    DeclId decl_id = decl_table_alloc(analysis->decl_table, file_id, node.pos,
+                                                      is_const, uir, ns, uir_inst);
+                    AddNameResult name_res = namespace_add_name(ns, node.decl.name, decl_id);
+                    if (name_res.redeclared) {
+                        Decl *old_decl =
+                            decl_table_get_decl(analysis->decl_table, name_res.old_decl);
+                        Message msg = {
+                            .file = file_id,
+                            .pos = node.pos,
+                            .severity = Severity_Error,
+                            .type = Message_RedeclaredName,
+                            .original_declaration = old_decl->pos,
+                        };
+                        analysis_add_message(analysis, msg);
+                    } else {
+                        analysis_queue_decl(analysis, decl_id);
+                    }
+                } break;
 
-                b32 is_const = node.type == Ast_ConstDecl;
-                DeclId decl_id = decl_table_alloc(analysis->decl_table, file_id, node.pos,
-                                                  is_const, uir, ns, uir_inst);
-                AddNameResult name_res = namespace_add_name(ns, node.decl.name, decl_id);
-                if (name_res.redeclared) {
-                    // TODO: report global redeclared error
-                } else {
-                    analysis_queue_decl(analysis, decl_id);
-                }
-            } break;
-
-            default: {
-                debug_assert(false, STR_LIT("only decls are allowed for globals"));
-            } break;
+                default: {
+                    debug_assert(false, STR_LIT("only decls are allowed for globals"));
+                } break;
+            }
         }
-
         ast_flush(&parser->ast);
     }
 
