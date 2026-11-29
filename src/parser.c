@@ -310,7 +310,10 @@ parser_parse_statement(ParserState *state) {
             Token token_ret = parser_peek_token(state, 0);
             parser_advance_token(state);
 
-            AstNodeId ret_value = parser_parse_expr(state, MIN_BINDING_POWER, false);
+            AstNodeId ret_value = AST_NULL;
+            if (parser_peek_token(state, 0).type != Token_Semicolon) {
+                ret_value = parser_parse_expr(state, MIN_BINDING_POWER, false);
+            }
             AstNode ret_node = {
                 .pos = token_ret.begin,
                 .type = Ast_Ret,

@@ -605,8 +605,17 @@ uir_lower_node(UirLowerState *state, AstNodeId node_id, UirInstId result_type) {
         } break;
 
         case Ast_Ret: {
-            // TODO: get fn ret value as the result type
-            UirInstId ret_value = uir_lower_node(state, node.ret_value, UIR_NULL);
+            UirInstId ret_value;
+            if (node.ret_value.id == AST_NULL.id) {
+                UirInst void_val = {
+                    .pos = node.pos,
+                    .type = Uir_VoidLit,
+                };
+                ret_value = uir_lower_emit(state, void_val);
+            } else {
+                // TODO: get fn ret value as the result type
+                ret_value = uir_lower_node(state, node.ret_value, UIR_NULL);
+            }
             UirInst inst = {
                 .pos = node.pos,
                 .type = Uir_Ret,

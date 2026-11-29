@@ -694,7 +694,7 @@ eval_inst(AnalysisState *state, EvalFrame *frame, UirInstId inst_id, EvalMode mo
                             };
                         }
                     } else {
-                        TirInst inst = {
+                        TirInst t_inst = {
                             .pos = inst.pos,
                             .type = Tir_Add,
                             .eval_type = peer_type,
@@ -704,7 +704,7 @@ eval_inst(AnalysisState *state, EvalFrame *frame, UirInstId inst_id, EvalMode mo
                                     .rhs = eval_emit_value(state, rhs),
                                 },
                         };
-                        result = eval_emit_runtime_inst(state, inst);
+                        result = eval_emit_runtime_inst(state, t_inst);
                     }
                 } break;
                 case Op_Subtract: {
@@ -750,13 +750,13 @@ eval_inst(AnalysisState *state, EvalFrame *frame, UirInstId inst_id, EvalMode mo
                 } break;
 
                 case EvalMode_Emit: {
-                    TirInst inst = {
+                    TirInst t_inst = {
                         .pos = inst.pos,
                         .type = Tir_Ret,
                         .eval_type = TYPE_ID(Type_NoReturn),
                         .ret_value = eval_emit_value(state, val),
                     };
-                    result = eval_emit_runtime_inst(state, inst);
+                    result = eval_emit_runtime_inst(state, t_inst);
                 } break;
             }
         } break;
