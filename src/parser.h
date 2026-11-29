@@ -72,6 +72,7 @@ typedef enum {
     Ast_Identifier,
     Ast_FnType,
     Ast_FnArg,
+    Ast_Ret,
 
     Ast_PrefixOp,
     Ast_InfixOp,
@@ -87,13 +88,12 @@ typedef struct {
     u32 pos;
     AstNodeType type;
     union {
-        // AstList block;
-
         AstDecl decl;
         InternId identifier;
 
         AstFnType fn_type;
         AstFnArg fn_arg;
+        AstNodeId ret_value;
 
         AstPrefixOp prefix_op;
         AstInfixOp infix_op;

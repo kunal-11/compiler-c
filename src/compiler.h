@@ -34,6 +34,7 @@ typedef enum {
     Message_GlobalCycleDetected,
     Message_GlobalVarInCompMode,
 
+    Message_IncompatiblePeerType,
     Message_CoersionFailed,
     Message_TypeInRuntime,
     Message_ExpectedType,

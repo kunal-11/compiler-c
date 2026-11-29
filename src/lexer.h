@@ -7,6 +7,7 @@ typedef enum {
     Token_Identifier,
 
     Token_KeyFn,
+    Token_KeyReturn,
 
     Token_OpenParen,
     Token_CloseParen,

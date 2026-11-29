@@ -9,13 +9,28 @@ typedef struct {
 } TirExtraId;
 
 typedef enum {
-    Tir_FnArg,
+    Tir_Ret,
+
+    Tir_Alloc,
+    Tir_Store,
+    Tir_Load,
+
+    Tir_Add,
+    Tir_Subtract,
+    Tir_Mul,
+    Tir_Div,
+    Tir_Mod,
 } TirType;
 
 typedef struct {
     TirExtraId first;
     u32 count;
 } TirBlock;
+
+typedef struct {
+    TirInstId lhs;
+    TirInstId rhs;
+} TirBinOp;
 
 typedef struct {
     u32 pos;
@@ -26,7 +41,12 @@ typedef struct {
         b32 bool_lit;
         u64 num_lit;
 
-        TirBlock block;
+        TypeId alloc_type;
+        TirBinOp store;
+        TirInstId load_addr;
+
+        TirBinOp bin_op;
+        TirInstId ret_value;
     };
 } TirInst;
 

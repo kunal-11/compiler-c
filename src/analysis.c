@@ -471,6 +471,58 @@ eval_coerce(AnalysisState *state, EvalFrame *frame, u32 pos, EvalValue val, Type
     return EVAL_VALUE_POISON;
 }
 
+internal TirInstId
+eval_emit_value(AnalysisState *state, EvalValue val) {
+    TirInstId result = TIR_NULL;
+    switch (val.format) {
+        case EvalValue_Runtime: {
+            result = val.runtime;
+        } break;
+
+        case EvalValue_Pending:
+        case EvalValue_Poison: {
+            debug_assert(false, STR_LIT("invalid eval value for TIR"));
+        } break;
+
+        case EvalValue_Type:
+        case EvalValue_FnLit:
+        case EvalValue_NoReturn: {
+            (void)state;
+            debug_log_error(STR_LIT("TODO: report error for invalid runtime value"));
+        } break;
+
+        case EvalValue_Void:
+        case EvalValue_Undef:
+        case EvalValue_Int:
+        case EvalValue_Bool: {
+            (void)state;
+            debug_log_error(STR_LIT("TODO: add constant pool"));
+        } break;
+    }
+    return result;
+}
+
+internal TypeId
+eval_peer_type(AnalysisState *state, TypeId t1, TypeId t2) {
+    if (t1.id == t2.id) {
+        return t1;
+    }
+
+    Type info2 = type_pool_get_info(state->type_pool, t2);
+    if (t1.id == Type_CompInt &&
+        (info2.format == TypeFormat_FixedInt || t2.id == Type_Usize || t2.id == Type_Isize)) {
+        return t2;
+    }
+
+    Type info1 = type_pool_get_info(state->type_pool, t1);
+    if (t2.id == Type_CompInt &&
+        (info1.format == TypeFormat_FixedInt || t1.id == Type_Usize || t1.id == Type_Isize)) {
+        return t1;
+    }
+
+    return TYPE_ID(Type_None);
+}
+
 internal EvalValue
 eval_inst(AnalysisState *state, EvalFrame *frame, UirInstId inst_id, EvalMode mode) {
     debug_assert(inst_id.id != UIR_NULL.id, STR_LIT("eval null inst"));
@@ -481,11 +533,189 @@ eval_inst(AnalysisState *state, EvalFrame *frame, UirInstId inst_id, EvalMode mo
     UirInst inst = uir_get_inst(&frame->uir, inst_id);
     EvalValue result = EVAL_VALUE_POISON;
     switch (inst.type) {
+        case Uir_Null: {
+            debug_assert(false, STR_LIT("lower null uir"));
+        } break;
+
         case Uir_CompBlock: {
             result = eval_comp_block(state, frame, inst_id);
         } break;
 
-        case Uir_FnArg: {
+        case Uir_Alloc: {
+            TypeId alloc_type;
+            if (!eval_expect_type(state, frame, inst.alloc_type, &alloc_type)) {
+                break;
+            }
+            // TODO: validate alloc type
+            TypeId ptr_type = type_pool_ptr(state->type_pool, alloc_type);
+            switch (mode) {
+                case EvalMode_Exec: {
+                    debug_log_error(STR_LIT("TODO: eval alloc in exec mode"));
+                } break;
+
+                case EvalMode_Emit: {
+                    TirInst t_inst = {
+                        .pos = inst.pos,
+                        .type = Tir_Alloc,
+                        .eval_type = ptr_type,
+                        .alloc_type = alloc_type,
+                    };
+                    result = eval_emit_runtime_inst(state, t_inst);
+                } break;
+            }
+        } break;
+
+        case Uir_Store: {
+            EvalValue lhs = eval_get_operand(frame, inst.store.lhs);
+            if (lhs.format == EvalValue_Poison) {
+                break;
+            }
+            Type lhs_type = type_pool_get_info(state->type_pool, lhs.type);
+            if (lhs_type.format != TypeFormat_Ptr) {
+                Message msg = {
+                    .file = frame->file,
+                    .pos = inst.pos,
+                    .severity = Severity_Error,
+                    .type = Message_ExpectedAddressable,
+                };
+                analysis_add_message(state, msg);
+                break;
+            }
+
+            EvalValue rhs = eval_get_operand(frame, inst.store.rhs);
+            rhs = eval_coerce(state, frame, inst.pos, rhs, lhs_type.ptr_info.to);
+            if (rhs.format == EvalValue_Poison) {
+                break;
+            }
+
+            switch (mode) {
+                case EvalMode_Exec: {
+                    debug_log_error(STR_LIT("TODO: eval store in exec mode"));
+                } break;
+
+                case EvalMode_Emit: {
+                    TirInst t_inst = {
+                        .pos = inst.pos,
+                        .type = Tir_Store,
+                        .eval_type = TYPE_ID(Type_Void),
+                        .store =
+                            {
+                                .lhs = eval_emit_value(state, lhs),
+                                .rhs = eval_emit_value(state, rhs),
+                            },
+                    };
+                    result = eval_emit_runtime_inst(state, t_inst);
+                } break;
+            }
+        } break;
+
+        case Uir_Load: {
+            EvalValue addr = eval_get_operand(frame, inst.load);
+            if (addr.format == EvalValue_Poison) {
+                break;
+            }
+            Type addr_type = type_pool_get_info(state->type_pool, addr.type);
+            if (addr_type.format != TypeFormat_Ptr) {
+                Message msg = {
+                    .file = frame->file,
+                    .pos = inst.pos,
+                    .severity = Severity_Error,
+                    .type = Message_ExpectedAddressable,
+                };
+                analysis_add_message(state, msg);
+                break;
+            }
+            switch (mode) {
+                case EvalMode_Exec: {
+                    debug_log_error(STR_LIT("TODO: eval load in exec mode"));
+                } break;
+
+                case EvalMode_Emit: {
+                    TirInst t_inst = {
+                        .pos = inst.pos,
+                        .type = Tir_Load,
+                        .eval_type = addr_type.ptr_info.to,
+                        .load_addr = eval_emit_value(state, addr),
+                    };
+                    result = eval_emit_runtime_inst(state, t_inst);
+                } break;
+            }
+        } break;
+
+        case Uir_InfixOp: {
+            EvalValue lhs = eval_get_operand(frame, inst.infix_op.lhs);
+            if (lhs.format == EvalValue_Poison) {
+                break;
+            }
+
+            EvalValue rhs = eval_get_operand(frame, inst.infix_op.rhs);
+            if (rhs.format == EvalValue_Poison) {
+                break;
+            }
+
+            // TODO: handle shift and other asymmetric ops separately
+            TypeId peer_type = eval_peer_type(state, lhs.type, rhs.type);
+            if (peer_type.id == Type_None) {
+                Message msg = {
+                    .file = frame->file,
+                    .pos = inst.pos,
+                    .severity = Severity_Error,
+                    .type = Message_IncompatiblePeerType,
+                };
+                analysis_add_message(state, msg);
+                break;
+            }
+
+            lhs = eval_coerce(state, frame, inst.pos, lhs, peer_type);
+            if (lhs.format == EvalValue_Poison) {
+                break;
+            }
+
+            rhs = eval_coerce(state, frame, inst.pos, rhs, peer_type);
+            if (rhs.format == EvalValue_Poison) {
+                break;
+            }
+
+            switch (inst.infix_op.op) {
+                case Op_Invalid:
+                case Op_Negate: {
+                    debug_assert(false, STR_LIT("invalid infix op"));
+                } break;
+
+                case Op_Add: {
+                    if (lhs.format != EvalValue_Runtime && rhs.format != EvalValue_Runtime) {
+                        if (lhs.format != EvalValue_Int || rhs.format != EvalValue_Int) {
+                            // TODO: emit error
+                        } else {
+                            result = (EvalValue){
+                                .format = EvalValue_Int,
+                                .type = peer_type,
+                                .integer = lhs.integer + rhs.integer,
+                            };
+                        }
+                    } else {
+                        TirInst inst = {
+                            .pos = inst.pos,
+                            .type = Tir_Add,
+                            .eval_type = peer_type,
+                            .bin_op =
+                                {
+                                    .lhs = eval_emit_value(state, lhs),
+                                    .rhs = eval_emit_value(state, rhs),
+                                },
+                        };
+                        result = eval_emit_runtime_inst(state, inst);
+                    }
+                } break;
+                case Op_Subtract: {
+                } break;
+                case Op_Mul: {
+                } break;
+                case Op_Div: {
+                } break;
+                case Op_Mod: {
+                } break;
+            }
         } break;
 
         case Uir_FnLit: {
@@ -500,6 +730,34 @@ eval_inst(AnalysisState *state, EvalFrame *frame, UirInstId inst_id, EvalMode mo
                     .type = fn_type,
                     .fn_lit = fn_id,
                 };
+            }
+        } break;
+
+        case Uir_Ret:
+        case Uir_RetImplicit: {
+            Type fn_info = type_pool_get_info(state->type_pool, frame->fn_type);
+            debug_assert(fn_info.format == TypeFormat_Fn, STR_LIT("fn type invalid format"));
+
+            EvalValue val = eval_get_operand(frame, inst.ret);
+            val = eval_coerce(state, frame, inst.pos, val, fn_info.fn.ret);
+            if (val.format == EvalValue_Poison) {
+                break;
+            }
+
+            switch (mode) {
+                case EvalMode_Exec: {
+                    debug_assert(false, STR_LIT("TODO: implement ret in exec mode"));
+                } break;
+
+                case EvalMode_Emit: {
+                    TirInst inst = {
+                        .pos = inst.pos,
+                        .type = Tir_Ret,
+                        .eval_type = TYPE_ID(Type_NoReturn),
+                        .ret_value = eval_emit_value(state, val),
+                    };
+                    result = eval_emit_runtime_inst(state, inst);
+                } break;
             }
         } break;
 
@@ -731,6 +989,9 @@ analysis_emit_fn(AnalysisState *state, FnId fn_id) {
                 EvalValue value = eval_inst(state, frame, child_id, EvalMode_Emit);
                 if (value.format == EvalValue_Poison) {
                     poisoned = true;
+                } else if (value.type.id == Type_NoReturn) {
+                    // TODO: continue the loop to check for unreachable code
+                    break;
                 }
             }
 

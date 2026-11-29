@@ -305,32 +305,43 @@ internal AstNodeId
 parser_parse_statement(ParserState *state) {
     AstNodeId result;
     switch (parser_peek_token(state, 0).type) {
-        case Token_Identifier: {
-            if (parser_peek_token(state, 1).type == Token_Colon) {
-                result = parser_parse_decl(state);
-                goto cleanup;
-            }
+
+        case Token_KeyReturn: {
+            Token token_ret = parser_peek_token(state, 0);
+            parser_advance_token(state);
+
+            AstNodeId ret_value = parser_parse_expr(state, MIN_BINDING_POWER, false);
+            AstNode ret_node = {
+                .pos = token_ret.begin,
+                .type = Ast_Ret,
+                .ret_value = ret_value,
+            };
+            result = ast_alloc_node(&state->ast, ret_node);
         } break;
 
-        default:
-            break;
+        case Token_Identifier:
+            if (parser_peek_token(state, 1).type == Token_Colon) {
+                result = parser_parse_decl(state);
+                break;
+            }
+
+        default: {
+            result = parser_parse_expr(state, MIN_BINDING_POWER, false);
+            if (parser_peek_token(state, 0).type == Token_Equals) {
+                Token token_eq = parser_peek_token(state, 0);
+                parser_advance_token(state);
+
+                AstNodeId rhs = parser_parse_expr(state, MIN_BINDING_POWER, false);
+                AstNode assign_node = {
+                    .pos = token_eq.begin,
+                    .type = Ast_Assign,
+                    .assign = {.lhs = result, .rhs = rhs},
+                };
+                result = ast_alloc_node(&state->ast, assign_node);
+            }
+        } break;
     }
 
-    result = parser_parse_expr(state, MIN_BINDING_POWER, false);
-    if (parser_peek_token(state, 0).type == Token_Equals) {
-        Token token_eq = parser_peek_token(state, 0);
-        parser_advance_token(state);
-
-        AstNodeId rhs = parser_parse_expr(state, MIN_BINDING_POWER, false);
-        AstNode assign_node = {
-            .pos = token_eq.begin,
-            .type = Ast_Assign,
-            .assign = {.lhs = result, .rhs = rhs},
-        };
-        result = ast_alloc_node(&state->ast, assign_node);
-    }
-
-cleanup:
     if (result.id == AST_POISON.id) {
         parser_recover(state, false);
     }

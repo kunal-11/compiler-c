@@ -96,3 +96,6 @@ type_pool_fn(TypePool *pool, TypeId *args, u32 arg_count, TypeId ret);
 
 internal TypeId
 type_pool_int(TypePool *pool, b8 is_signed, u16 width);
+
+internal TypeId
+type_pool_ptr(TypePool *pool, TypeId to);

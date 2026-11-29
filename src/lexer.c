@@ -18,6 +18,8 @@ lexer_parse_word(Buffer contents, u32 begin) {
     Buffer word = buffer_slice(contents, begin, end);
     if (buffer_eql(word, STR_LIT("fn"))) {
         return (Token){.type = Token_KeyFn, .begin = begin, .end = end};
+    } else if (buffer_eql(word, STR_LIT("return"))) {
+        return (Token){.type = Token_KeyReturn, .begin = begin, .end = end};
     } else {
         return (Token){.type = Token_Identifier, .begin = begin, .end = end};
     }

@@ -60,6 +60,7 @@ main(void) {
     while (parser_peek_token(parser, 0).type != Token_Eof) {
         AstNodeId top_decl = parser_parse_toplevel(parser);
         ast_print_tree(&parser->ast, intern_pool, top_decl, 0, true);
+        printf("\n");
         if (top_decl.id != AST_POISON.id) {
             AstNode node = ast_get_node(&parser->ast, top_decl);
             switch (node.type) {
@@ -69,6 +70,7 @@ main(void) {
                         uir_lower_global(uir_lower, file_id, &parser->ast, top_decl);
                     Uir uir = uir_lower_emit_chunk(uir_lower);
                     uir_print(&uir, intern_pool, uir_inst, 0);
+                    printf("\n");
 
                     b32 is_const = node.type == Ast_ConstDecl;
                     DeclId decl_id = decl_table_alloc(analysis->decl_table, file_id, node.pos,

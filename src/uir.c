@@ -604,6 +604,17 @@ uir_lower_node(UirLowerState *state, AstNodeId node_id, UirInstId result_type) {
             result = uir_lower_end_block(state, node.pos, UIR_NULL);
         } break;
 
+        case Ast_Ret: {
+            // TODO: get fn ret value as the result type
+            UirInstId ret_value = uir_lower_node(state, node.ret_value, UIR_NULL);
+            UirInst inst = {
+                .pos = node.pos,
+                .type = Uir_Ret,
+                .ret = ret_value,
+            };
+            result = uir_lower_emit(state, inst);
+        } break;
+
         case Ast_FnArg: {
             UNREACHABLE;
         } break;

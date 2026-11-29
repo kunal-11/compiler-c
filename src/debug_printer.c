@@ -94,6 +94,11 @@ ast_print_tree(Ast *ast, InternPool *intern_pool, AstNodeId node_id, u32 prefix_
             ast_print_tree(ast, intern_pool, node.fn_arg.type, child_prefix_len, true);
         } break;
 
+        case Ast_Ret: {
+            printf("return\n");
+            ast_print_tree(ast, intern_pool, node.ret_value, child_prefix_len, true);
+        } break;
+
         case Ast_PrefixOp: {
             printf("prefix_op: ");
             print_operator(node.prefix_op.op);
@@ -351,9 +356,44 @@ tir_print(Tir *tir, TypePool *type_pool, TirInstId inst_id, u32 indent) {
     type_print(type_pool, inst.eval_type);
     printf(" = ");
     switch (inst.type) {
-        case Tir_FnArg: {
+        case Tir_Alloc: {
+            printf("alloc ");
+            type_print(type_pool, inst.alloc_type);
+        } break;
+
+        case Tir_Store: {
+            printf("store %%%d %%%d", inst.store.lhs.id, inst.store.rhs.id);
+        } break;
+
+        case Tir_Load: {
+            printf("load %%%d", inst.load_addr.id);
+        } break;
+
+        case Tir_Ret: {
+            printf("return %%%d", inst.ret_value.id);
+        } break;
+
+        case Tir_Add: {
+            printf("add %%%d %%%d", inst.bin_op.lhs.id, inst.bin_op.rhs.id);
+        } break;
+
+        case Tir_Subtract: {
+            printf("sub %%%d %%%d", inst.bin_op.lhs.id, inst.bin_op.rhs.id);
+        } break;
+
+        case Tir_Mul: {
+            printf("mul %%%d %%%d", inst.bin_op.lhs.id, inst.bin_op.rhs.id);
+        } break;
+
+        case Tir_Div: {
+            printf("div %%%d %%%d", inst.bin_op.lhs.id, inst.bin_op.rhs.id);
+        } break;
+
+        case Tir_Mod: {
+            printf("mod %%%d %%%d", inst.bin_op.lhs.id, inst.bin_op.rhs.id);
         } break;
     }
+    printf("\n");
 }
 
 internal void
@@ -402,7 +442,7 @@ eval_value_print(TypePool *type_pool, EvalValue val) {
         } break;
 
         case EvalValue_Runtime: {
-            UNREACHABLE;
+            printf("Runtime TIR: %d", val.runtime.id);
         } break;
     }
 }

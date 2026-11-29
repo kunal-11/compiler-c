@@ -192,3 +192,12 @@ type_pool_int(TypePool *pool, b8 is_signed, u16 width) {
     };
     return type_pool_get_type_id(pool, t, (TypeExtraId){.id = pool->extra_count});
 }
+
+internal TypeId
+type_pool_ptr(TypePool *pool, TypeId to) {
+    Type t = {
+        .format = TypeFormat_Ptr,
+        .ptr_info = {.to = to},
+    };
+    return type_pool_get_type_id(pool, t, (TypeExtraId){.id = pool->extra_count});
+}

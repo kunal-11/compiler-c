@@ -1,11 +1,13 @@
 global : u32 : 12;
 
-main :: fn () void {
+main :: fn () u32 {
 	x : u32 = 2;
 	y : u32 = 12;
 	y = x + y;
+	return y;
 };
 
-proc :: fn (a1: u32, a2: u32, a3: u64, a4: bool) i32 {
-	a3 = a1 + a2;
+proc :: fn (a1: u32, a2: u32, a3: u64, a4: bool) u32 {
+	val := a1 + a2;
+	return val;
 };
