@@ -9,6 +9,7 @@ typedef struct {
 } TirExtraId;
 
 typedef enum {
+    Tir_FnArg,
     Tir_Ret,
 
     Tir_Alloc,
@@ -40,6 +41,8 @@ typedef struct {
     union {
         b32 bool_lit;
         u64 num_lit;
+
+        u32 fn_arg_idx;
 
         TypeId alloc_type;
         TirBinOp store;

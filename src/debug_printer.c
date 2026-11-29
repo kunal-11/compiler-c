@@ -373,6 +373,10 @@ tir_print(Tir *tir, TypePool *type_pool, TirInstId inst_id, u32 indent) {
             printf("return %%%d", inst.ret_value.id);
         } break;
 
+        case Tir_FnArg: {
+            printf("arg #%d", inst.fn_arg_idx);
+        } break;
+
         case Tir_Add: {
             printf("add %%%d %%%d", inst.bin_op.lhs.id, inst.bin_op.rhs.id);
         } break;

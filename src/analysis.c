@@ -537,6 +537,47 @@ eval_inst(AnalysisState *state, EvalFrame *frame, UirInstId inst_id, EvalMode mo
             debug_assert(false, STR_LIT("lower null uir"));
         } break;
 
+        case Uir_PrefixOp:
+        case Uir_GlobalPointer: {
+            debug_assert(false, STR_LIT("TODO: implement eval uir"));
+        } break;
+
+        case Uir_FnArg: {
+            Type fn_info = type_pool_get_info(state->type_pool, frame->fn_type);
+            debug_assert(fn_info.format == TypeFormat_Fn, STR_LIT("fn type invalid format"));
+
+            TypeId arg_type =
+                type_pool_get_block_type(state->type_pool, fn_info.fn.args, inst.fn_arg_idx);
+
+            switch (mode) {
+                case EvalMode_Exec: {
+                    debug_assert(false, STR_LIT("TODO: fn arg in exec mode"));
+                } break;
+
+                case EvalMode_Emit: {
+                    TirInst t_inst = {
+                        .pos = inst.pos,
+                        .type = Tir_FnArg,
+                        .eval_type = arg_type,
+                        .fn_arg_idx = inst.fn_arg_idx,
+                    };
+                    result = eval_emit_runtime_inst(state, t_inst);
+                } break;
+            }
+        } break;
+
+        case Uir_TypeOf: {
+            EvalValue val = eval_get_operand(frame, inst.type_of);
+            if (val.format == EvalValue_Poison) {
+                break;
+            }
+            result = (EvalValue){
+                .format = EvalValue_Type,
+                .type = TYPE_ID(Type_TypeId),
+                .type_val = val.type,
+            };
+        } break;
+
         case Uir_CompBlock: {
             result = eval_comp_block(state, frame, inst_id);
         } break;
