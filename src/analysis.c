@@ -13,6 +13,35 @@ tir_get_block_inst(Tir *tir, TirBlock block, u32 idx) {
     return (TirInstId){.id = tir->extras[block.first.id + idx]};
 }
 
+internal b32
+tir_ref_check_constant(TirRefId id) {
+    return (id.id & TIR_REF_BIT) > 0;
+}
+
+internal TirRefId
+tir_ref_from_constant(ConstantId id) {
+    debug_assert((id.id & TIR_REF_BIT) == 0, STR_LIT("constant id top bit set"));
+    return (TirRefId){.id = (id.id | TIR_REF_BIT)};
+}
+
+internal TirRefId
+tir_ref_from_inst(TirInstId id) {
+    debug_assert((id.id & TIR_REF_BIT) == 0, STR_LIT("tir inst id top bit set"));
+    return (TirRefId){.id = id.id};
+}
+
+internal ConstantId
+tir_ref_to_constant(TirRefId id) {
+    debug_assert((id.id & TIR_REF_BIT) > 0, STR_LIT("tir ref to constant top bit not set"));
+    return (ConstantId){.id = (id.id & (~TIR_REF_BIT))};
+}
+
+internal TirInstId
+tir_ref_to_inst(TirRefId id) {
+    debug_assert((id.id & TIR_REF_BIT) == 0, STR_LIT("tir ref to inst id top bit set"));
+    return (TirInstId){.id = id.id};
+}
+
 // namespace
 internal Namespace *
 namespace_init(Arena *arena) {
@@ -471,12 +500,12 @@ eval_coerce(AnalysisState *state, EvalFrame *frame, u32 pos, EvalValue val, Type
     return EVAL_VALUE_POISON;
 }
 
-internal TirInstId
+internal TirRefId
 eval_emit_value(AnalysisState *state, EvalValue val) {
-    TirInstId result = TIR_NULL;
+    TirRefId result = TIR_REF_NULL;
     switch (val.format) {
         case EvalValue_Runtime: {
-            result = val.runtime;
+            result = tir_ref_from_inst(val.runtime);
         } break;
 
         case EvalValue_Pending:
@@ -487,16 +516,28 @@ eval_emit_value(AnalysisState *state, EvalValue val) {
         case EvalValue_Type:
         case EvalValue_FnLit:
         case EvalValue_NoReturn: {
-            (void)state;
             debug_log_error(STR_LIT("TODO: report error for invalid runtime value"));
         } break;
 
-        case EvalValue_Void:
-        case EvalValue_Undef:
-        case EvalValue_Int:
+        case EvalValue_Void: {
+            ConstantId c = constant_void(state->constant_pool);
+            result = tir_ref_from_constant(c);
+        } break;
+
+        case EvalValue_Undef: {
+            ConstantId c = constant_undef(state->constant_pool, val.type);
+            result = tir_ref_from_constant(c);
+        } break;
+
+        case EvalValue_Int: {
+            ConstantId c = constant_int(state->constant_pool, val.type, val.integer);
+            result = tir_ref_from_constant(c);
+        } break;
+
         case EvalValue_Bool: {
-            (void)state;
-            debug_log_error(STR_LIT("TODO: add constant pool"));
+            debug_assert(val.type.id == Type_Bool, STR_LIT("bool eval value invalid type"));
+            ConstantId c = constant_bool(state->constant_pool, val.boolean);
+            result = tir_ref_from_constant(c);
         } break;
     }
     return result;
@@ -885,6 +926,7 @@ analysis_state_init(Arena *arena, InternPool *intern_pool) {
     state->intern_pool = intern_pool;
     state->decl_table = decl_table_init(arena);
     state->type_pool = type_pool_init(arena);
+    state->constant_pool = constant_pool_init(arena);
     state->fn_table = fn_table_init(arena);
 
     state->tir_insts = arena_push_array(arena, TirInst, ANALYSIS_TIR_INST_CAPACITY);
@@ -1070,12 +1112,13 @@ analysis_analyze(AnalysisState *state) {
                 debug_assert(decl->status == DeclStatus_Queued || decl->status == DeclStatus_Done,
                              STR_LIT("analysis decl status invalid"));
 
+                printf("Decl #%d:\n", entry.decl.id);
                 EvalValue value = analysis_exec_decl(state, entry.decl);
 
+                printf("Result:\n");
                 debug_assert(decl->status == DeclStatus_Done,
                              STR_LIT("analysis decl status invalid"));
 
-                printf("Decl #%d = ", entry.decl.id);
                 eval_value_print(state->type_pool, value);
                 printf("\n\n");
             } break;
@@ -1084,13 +1127,15 @@ analysis_analyze(AnalysisState *state) {
                 Fn *fn = fn_table_get_fn(state->fn_table, entry.fn);
                 debug_assert(fn->status != FnStatus_Ready && fn->status != FnStatus_InProgress,
                              STR_LIT("analysis fn status invalid"));
+
+                printf("analysis fn #%d:\n", entry.fn.id);
                 analysis_emit_fn(state, entry.fn);
 
-                printf("analysis fn id - %d\n", entry.fn.id);
+                printf("TIR:\n");
                 if (fn->status == FnStatus_Done) {
                     for (u32 i = 0; i < fn->body.count; i += 1) {
                         TirInstId inst_id = tir_get_block_inst(&fn->tir, fn->body, i);
-                        tir_print(&fn->tir, state->type_pool, inst_id, 0);
+                        tir_print(&fn->tir, state->type_pool, state->constant_pool, inst_id, 0);
                     }
                 }
                 printf("\n");

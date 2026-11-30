@@ -57,4 +57,5 @@ typedef struct {
 #include "uir.h"
 
 #include "type_pool.h"
+#include "const_pool.h"
 #include "analysis.h"

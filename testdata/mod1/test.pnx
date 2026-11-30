@@ -1,9 +1,21 @@
-global : u32 : 12;
+num : u32 : 12;
+
+ArrayList :: fn(T: typeid) typeid {
+	if (T == void) @error();
+	if (T == string) {
+			
+	};
+	return struct {
+		items: []T,
+		count: u32,
+	};
+};
 
 main :: fn () u32 {
+	z :: 4 + 6;
 	x : u32 = 2;
 	y : u32 = 12;
-	y = x + y;
+	y = x + y + z;
 	return y;
 };
 

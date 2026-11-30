@@ -136,7 +136,7 @@ ast_print_tree(Ast *ast, InternPool *intern_pool, AstNodeId node_id, u32 prefix_
         } break;
 
         case Ast_NumLit: {
-            printf("num_lit\n");
+            printf("num_lit: %li\n", node.num_lit);
         } break;
 
         case Ast_UndefLit: {
@@ -202,7 +202,7 @@ uir_print(Uir *uir, InternPool *intern_pool, UirInstId inst_id, u32 indent) {
         } break;
 
         case Uir_NumLit: {
-            printf("num_lit\n");
+            printf("num_lit %li\n", inst.num_lit);
         } break;
 
         case Uir_BoolLit: {
@@ -345,7 +345,52 @@ type_print(TypePool *pool, TypeId id) {
 }
 
 internal void
-tir_print(Tir *tir, TypePool *type_pool, TirInstId inst_id, u32 indent) {
+constant_print(ConstantPool *const_pool, TypePool *type_pool, ConstantId id) {
+    Constant c = constant_get_info(const_pool, id);
+    type_print(type_pool, c.type);
+    printf(": ");
+    switch (c.format) {
+        case ConstFormat_Invalid: {
+            debug_assert(false, STR_LIT("print null constant"));
+        } break;
+
+        case ConstFormat_Void: {
+            printf("void");
+        } break;
+
+        case ConstFormat_Undefined: {
+            printf("undef");
+        } break;
+
+        case ConstFormat_Boolean: {
+            if (c.boolean) {
+                printf("true");
+            } else {
+                printf("false");
+            }
+        } break;
+
+        case ConstFormat_Integer: {
+            printf("%li", c.integer);
+        } break;
+    }
+}
+
+internal void
+tir_print_ref(TypePool *type_pool, ConstantPool *const_pool, TirRefId ref) {
+    if (tir_ref_check_constant(ref)) {
+        ConstantId const_id = tir_ref_to_constant(ref);
+        printf("#(");
+        constant_print(const_pool, type_pool, const_id);
+        printf(")");
+    } else {
+        TirInstId inst_id = tir_ref_to_inst(ref);
+        printf("%%%d", inst_id.id);
+    }
+}
+
+internal void
+tir_print(Tir *tir, TypePool *type_pool, ConstantPool *const_pool, TirInstId inst_id, u32 indent) {
     debug_assert(inst_id.id != TIR_NULL.id, STR_LIT("tir null inst print"));
     for (u32 i = 0; i < indent; i += 1) {
         printf("%.*s", (int)uir_fmt_indent.len, uir_fmt_indent.bytes);
@@ -362,15 +407,20 @@ tir_print(Tir *tir, TypePool *type_pool, TirInstId inst_id, u32 indent) {
         } break;
 
         case Tir_Store: {
-            printf("store %%%d %%%d", inst.store.lhs.id, inst.store.rhs.id);
+            printf("store ");
+            tir_print_ref(type_pool, const_pool, inst.store.lhs);
+            printf(" ");
+            tir_print_ref(type_pool, const_pool, inst.store.rhs);
         } break;
 
         case Tir_Load: {
-            printf("load %%%d", inst.load_addr.id);
+            printf("load ");
+            tir_print_ref(type_pool, const_pool, inst.load_addr);
         } break;
 
         case Tir_Ret: {
-            printf("return %%%d", inst.ret_value.id);
+            printf("return ");
+            tir_print_ref(type_pool, const_pool, inst.ret_value);
         } break;
 
         case Tir_FnArg: {
@@ -378,23 +428,38 @@ tir_print(Tir *tir, TypePool *type_pool, TirInstId inst_id, u32 indent) {
         } break;
 
         case Tir_Add: {
-            printf("add %%%d %%%d", inst.bin_op.lhs.id, inst.bin_op.rhs.id);
+            printf("add ");
+            tir_print_ref(type_pool, const_pool, inst.bin_op.lhs);
+            printf(" ");
+            tir_print_ref(type_pool, const_pool, inst.bin_op.rhs);
         } break;
 
         case Tir_Subtract: {
-            printf("sub %%%d %%%d", inst.bin_op.lhs.id, inst.bin_op.rhs.id);
+            printf("sub ");
+            tir_print_ref(type_pool, const_pool, inst.bin_op.lhs);
+            printf(" ");
+            tir_print_ref(type_pool, const_pool, inst.bin_op.rhs);
         } break;
 
         case Tir_Mul: {
-            printf("mul %%%d %%%d", inst.bin_op.lhs.id, inst.bin_op.rhs.id);
+            printf("mul ");
+            tir_print_ref(type_pool, const_pool, inst.bin_op.lhs);
+            printf(" ");
+            tir_print_ref(type_pool, const_pool, inst.bin_op.rhs);
         } break;
 
         case Tir_Div: {
-            printf("div %%%d %%%d", inst.bin_op.lhs.id, inst.bin_op.rhs.id);
+            printf("div ");
+            tir_print_ref(type_pool, const_pool, inst.bin_op.lhs);
+            printf(" ");
+            tir_print_ref(type_pool, const_pool, inst.bin_op.rhs);
         } break;
 
         case Tir_Mod: {
-            printf("mod %%%d %%%d", inst.bin_op.lhs.id, inst.bin_op.rhs.id);
+            printf("mod ");
+            tir_print_ref(type_pool, const_pool, inst.bin_op.lhs);
+            printf(" ");
+            tir_print_ref(type_pool, const_pool, inst.bin_op.rhs);
         } break;
     }
     printf("\n");
@@ -402,6 +467,9 @@ tir_print(Tir *tir, TypePool *type_pool, TirInstId inst_id, u32 indent) {
 
 internal void
 eval_value_print(TypePool *type_pool, EvalValue val) {
+    if (val.format != EvalValue_Pending && val.format != EvalValue_Poison) {
+        type_print(type_pool, val.type);
+    }
     switch (val.format) {
         case EvalValue_Pending: {
             printf("Pending");
@@ -412,41 +480,38 @@ eval_value_print(TypePool *type_pool, EvalValue val) {
         } break;
 
         case EvalValue_NoReturn: {
-            printf("NoReturn");
         } break;
 
         case EvalValue_Void: {
-            printf("Void");
         } break;
 
         case EvalValue_Undef: {
-            printf("Undefined");
+            printf(" = Undefined");
         } break;
 
         case EvalValue_Bool: {
-            printf("Bool: ");
             if (val.boolean) {
-                printf("true");
+                printf(" = true");
             } else {
-                printf("false");
+                printf(" = false");
             }
         } break;
 
         case EvalValue_Int: {
-            printf("Int: %li", val.integer);
+            printf(" = %li", val.integer);
         } break;
 
         case EvalValue_Type: {
-            printf("Type: ");
+            printf(" = ");
             type_print(type_pool, val.type_val);
         } break;
 
         case EvalValue_FnLit: {
-            printf("Fn id: %d", val.fn_lit.id);
+            printf(" = #%d", val.fn_lit.id);
         } break;
 
         case EvalValue_Runtime: {
-            printf("Runtime TIR: %d", val.runtime.id);
+            printf(" = TIR %%%d", val.runtime.id);
         } break;
     }
 }

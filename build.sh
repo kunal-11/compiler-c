@@ -1,5 +1,6 @@
 clang -std=c11 -pedantic-errors \
 	-g -gdwarf-4 \
-    -Wall -Wextra -Wno-unused-function -Wconversion \
+    -Wall -Wextra -Wno-unused-function -Wconversion -Wshadow -Wimplicit-fallthrough \
+	-fsanitize=address,undefined \
 	src/platform_linux.c \
     -o out/compilerc

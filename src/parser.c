@@ -327,6 +327,7 @@ parser_parse_statement(ParserState *state) {
                 result = parser_parse_decl(state);
                 break;
             }
+            __attribute__((fallthrough));
 
         default: {
             result = parser_parse_expr(state, MIN_BINDING_POWER, false);

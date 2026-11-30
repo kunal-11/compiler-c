@@ -4,6 +4,15 @@ typedef struct {
     u32 id;
 } TirInstId;
 
+// this may refer to a constant id or another TIR instruction
+// TIR_REF_BIT == 0 means TirInstId otherwise ConstantId with the bit masked
+typedef struct {
+    u32 id;
+} TirRefId;
+
+#define TIR_REF_NULL ((TirRefId){.id = 0})
+#define TIR_REF_BIT (((u32)1) << 31)
+
 typedef struct {
     u32 id;
 } TirExtraId;
@@ -29,8 +38,8 @@ typedef struct {
 } TirBlock;
 
 typedef struct {
-    TirInstId lhs;
-    TirInstId rhs;
+    TirRefId lhs;
+    TirRefId rhs;
 } TirBinOp;
 
 typedef struct {
@@ -46,10 +55,10 @@ typedef struct {
 
         TypeId alloc_type;
         TirBinOp store;
-        TirInstId load_addr;
+        TirRefId load_addr;
 
         TirBinOp bin_op;
-        TirInstId ret_value;
+        TirRefId ret_value;
     };
 } TirInst;
 
@@ -274,6 +283,7 @@ typedef struct {
     Arena scratch;
 
     TypePool *type_pool;
+    ConstantPool *constant_pool;
     InternPool *intern_pool;
     DeclTable *decl_table;
     FnTable *fn_table;
