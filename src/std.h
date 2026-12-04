@@ -1,3 +1,7 @@
+
+#define _POSIX_C_SOURCE 200809L
+#include <stdio.h>
+
 #include <stddef.h>
 #include <stdint.h>
 
@@ -39,7 +43,6 @@ typedef struct {
 #define STR_LIT(s) ((Buffer){.bytes = ((u8 *)s), .len = sizeof(s) - 1})
 
 // debug stuff
-#include <stdio.h>
 internal void
 debug_log_info(Buffer str) {
     printf("info: %.*s\n", (int)str.len, str.bytes);
@@ -174,6 +177,23 @@ fnv_hash(u32 init, Buffer buf) {
         init *= FNV_PRIME;
     }
     return init;
+}
+
+internal b32
+is_pow2(u32 v) {
+    return v > 0 && ((v & (v - 1)) == 0);
+}
+
+internal u32
+next_pow2(u32 v) {
+    v -= 1;
+    v |= v >> 1;
+    v |= v >> 2;
+    v |= v >> 4;
+    v |= v >> 8;
+    v |= v >> 16;
+    v += 1;
+    return v;
 }
 
 // TODO: handle overflow

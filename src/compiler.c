@@ -5,5 +5,6 @@
 #include "parser.c"
 #include "uir.c"
 #include "type_pool.c"
-#include "analysis.c"
 #include "const_pool.c"
+#include "analysis.c"
+#include "codegen.c"

@@ -59,3 +59,4 @@ typedef struct {
 #include "type_pool.h"
 #include "const_pool.h"
 #include "analysis.h"
+#include "codegen.h"

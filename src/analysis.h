@@ -70,6 +70,27 @@ typedef struct {
     u32 extra_count;
 } Tir;
 
+internal TirInst
+tir_get_inst(Tir *tir, TirInstId inst_id);
+
+internal TirInstId
+tir_get_block_inst(Tir *tir, TirBlock block, u32 idx);
+
+internal b32
+tir_ref_check_constant(TirRefId id);
+
+internal TirRefId
+tir_ref_from_constant(ConstantId id);
+
+internal TirRefId
+tir_ref_from_inst(TirInstId id);
+
+internal ConstantId
+tir_ref_to_constant(TirRefId id);
+
+internal TirInstId
+tir_ref_to_inst(TirRefId id);
+
 // decl id pre declared for refs
 typedef struct {
     u32 id;
@@ -115,6 +136,20 @@ namespace_add_name(Namespace *ns, InternId intern_id, DeclId decl);
 internal DeclId
 namespace_find_name(Namespace *ns, InternId intern_id);
 
+// instruction stream
+typedef struct {
+    u8 *bytes;
+    u32 used;
+    u32 capacity;
+} InstStream;
+
+internal void
+inst_stream_push_byte(InstStream *stream, u8 byte) {
+    debug_assert(stream->used < stream->capacity, STR_LIT("inst stream OOM"));
+    stream->bytes[stream->used] = byte;
+    stream->used += 1;
+}
+
 // fn table
 typedef enum {
     FnStatus_Ready,
@@ -134,8 +169,7 @@ typedef struct {
     FnStatus status;
 
     // filled only for done status
-    Tir tir;
-    TirBlock body;
+    InstStream inst_stream;
 } Fn;
 
 typedef struct {

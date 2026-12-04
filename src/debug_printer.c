@@ -275,40 +275,55 @@ internal void
 type_print(TypePool *pool, TypeId id) {
     Type type = type_pool_get_info(pool, id);
     switch (type.format) {
-        case TypeFormat_Global: {
-            switch (type.global.id) {
-                case Type_None: {
-                    printf("none");
+        case TypeFormat_None: {
+            printf("none");
+        } break;
+
+        case TypeFormat_Void: {
+            printf("void");
+        } break;
+
+        case TypeFormat_NoReturn: {
+            printf("noreturn");
+        } break;
+
+        case TypeFormat_TypeId: {
+            printf("typeid");
+        } break;
+
+        case TypeFormat_Bool: {
+            printf("bool");
+        } break;
+
+        case TypeFormat_CompUndef: {
+            printf("comp_undef");
+        } break;
+
+        case TypeFormat_CompInt: {
+            printf("comp_int");
+        } break;
+
+        case TypeFormat_CompFloat: {
+            printf("comp_float");
+        } break;
+
+        case TypeFormat_Isize: {
+            printf("isize");
+        } break;
+
+        case TypeFormat_Usize: {
+            printf("usize");
+        } break;
+
+        case TypeFormat_Float: {
+            switch (type.float_format) {
+                case Float_32: {
+                    printf("f32");
                 } break;
-                case Type_Void: {
-                    printf("void");
+
+                case Float_64: {
+                    printf("f64");
                 } break;
-                case Type_NoReturn: {
-                    printf("noreturn");
-                } break;
-                case Type_TypeId: {
-                    printf("typeid");
-                } break;
-                case Type_Bool: {
-                    printf("bool");
-                } break;
-                case Type_CompUndef: {
-                    printf("comp_undef");
-                } break;
-                case Type_CompInt: {
-                    printf("comp_int");
-                } break;
-                case Type_CompFloat: {
-                    printf("comp_float");
-                } break;
-                case Type_Isize: {
-                    printf("isize");
-                } break;
-                case Type_Usize: {
-                    printf("usize");
-                } break;
-                default:
-                    UNREACHABLE;
             }
         } break;
 
@@ -335,11 +350,6 @@ type_print(TypePool *pool, TypeId id) {
         case TypeFormat_Ptr: {
             printf("*");
             type_print(pool, type.ptr_info.to);
-        } break;
-
-        case TypeFormat_Invalid:
-        case TypeFormat_Float: {
-            UNREACHABLE;
         } break;
     }
 }
@@ -372,6 +382,10 @@ constant_print(ConstantPool *const_pool, TypePool *type_pool, ConstantId id) {
 
         case ConstFormat_Integer: {
             printf("%li", c.integer);
+        } break;
+
+        case ConstFormat_Float: {
+            printf("%f", c.floating);
         } break;
     }
 }
@@ -523,5 +537,15 @@ eval_frame_print(TypePool *type_pool, EvalFrame *frame) {
         eval_value_print(type_pool, frame->values[i]);
         printf("\n");
     }
+    printf("\n");
+}
+
+internal void
+inst_stream_print(InstStream *stream) {
+    printf("Asm: \n");
+    FILE *p = popen("llvm-mc --disassemble -triple=x86_64 -output-asm-variant=1", "w");
+    for (u32 i = 0; i < stream->used; i += 1)
+        fprintf(p, "0x%02x ", stream->bytes[i]);
+    pclose(p);
     printf("\n");
 }

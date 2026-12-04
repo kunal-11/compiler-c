@@ -11,6 +11,7 @@ typedef enum {
     ConstFormat_Undefined,
     ConstFormat_Boolean,
     ConstFormat_Integer,
+    ConstFormat_Float,
 } ConstantFormat;
 
 typedef struct {
@@ -19,6 +20,7 @@ typedef struct {
     union {
         i64 integer;
         b32 boolean;
+        f64 floating;
     };
 
     ConstantId next_in_hash;

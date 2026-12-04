@@ -12,6 +12,10 @@ constant_hash(Constant c) {
         case ConstFormat_Undefined: {
         } break;
 
+        case ConstFormat_Float: {
+            hash = fnv_hash(hash, to_buffer(c.floating));
+        } break;
+
         case ConstFormat_Boolean: {
             hash = fnv_hash(hash, to_buffer(c.boolean));
         } break;
@@ -36,6 +40,10 @@ constant_eql(Constant c1, Constant c2) {
         case ConstFormat_Invalid:
         case ConstFormat_Void:
         case ConstFormat_Undefined: {
+        } break;
+
+        case ConstFormat_Float: {
+            result = (c1.floating == c2.floating);
         } break;
 
         case ConstFormat_Boolean: {

@@ -22,8 +22,19 @@ internal u32
 type_hash(TypePool *pool, Type type) {
     u32 hash = fnv_hash(FNV_INIT, to_buffer(type.format));
     switch (type.format) {
-        case TypeFormat_Global: {
-            hash = fnv_hash(hash, to_buffer(type.global));
+        case TypeFormat_NoReturn:
+        case TypeFormat_Void:
+        case TypeFormat_TypeId:
+        case TypeFormat_CompUndef:
+        case TypeFormat_CompInt:
+        case TypeFormat_CompFloat:
+        case TypeFormat_Bool:
+        case TypeFormat_Usize:
+        case TypeFormat_Isize: {
+        } break;
+
+        case TypeFormat_None: {
+            UNREACHABLE;
         } break;
 
         case TypeFormat_FixedInt: {
@@ -46,10 +57,6 @@ type_hash(TypePool *pool, Type type) {
             }
             hash = fnv_hash(hash, to_buffer(type.fn.ret));
         } break;
-
-        case TypeFormat_Invalid: {
-            UNREACHABLE;
-        } break;
     }
     return hash;
 }
@@ -61,8 +68,20 @@ type_eql(TypePool *pool, Type t1, Type t2) {
     }
     b32 result = false;
     switch (t1.format) {
-        case TypeFormat_Global: {
-            result = t1.global.id == t2.global.id;
+        case TypeFormat_None: {
+            UNREACHABLE;
+        } break;
+
+        case TypeFormat_NoReturn:
+        case TypeFormat_Void:
+        case TypeFormat_TypeId:
+        case TypeFormat_CompUndef:
+        case TypeFormat_CompInt:
+        case TypeFormat_CompFloat:
+        case TypeFormat_Bool:
+        case TypeFormat_Usize:
+        case TypeFormat_Isize: {
+            result = true;
         } break;
 
         case TypeFormat_FixedInt: {
@@ -94,10 +113,6 @@ type_eql(TypePool *pool, Type t1, Type t2) {
             }
             result = (t1.fn.ret.id == t2.fn.ret.id) && args_eql;
         } break;
-
-        case TypeFormat_Invalid: {
-            UNREACHABLE;
-        } break;
     }
     return result;
 }
@@ -126,7 +141,7 @@ type_pool_init(Arena *arena) {
     pool->bucket_count = TYPE_POOL_BUCKETS;
 
     pool->types = arena_push_array(arena, Type, TYPE_POOL_CAPACITY);
-    pool->type_count = Type_FirstUserDef;
+    pool->type_count = Type_FirstCustom;
     pool->type_capacity = TYPE_POOL_CAPACITY;
 
     pool->extras = arena_push_array(arena, u32, TYPE_POOL_EXTRA_CAPACITY);
@@ -138,13 +153,12 @@ type_pool_init(Arena *arena) {
     }
 
     pool->types[0] = (Type){
-        .format = TypeFormat_Invalid,
+        .format = TypeFormat_None,
         .next_in_hash = TYPE_ID(Type_None),
     };
-    for (u32 i = 1; i < Type_FirstUserDef; i += 1) {
+    for (u32 i = 1; i < Type_FirstCustom; i += 1) {
         pool->types[i] = (Type){
-            .format = TypeFormat_Global,
-            .global = TYPE_ID(i),
+            .format = i,
             .next_in_hash = TYPE_ID(Type_None),
         };
         TypeId *slot = type_pool_get_slot(pool, pool->types[i]);

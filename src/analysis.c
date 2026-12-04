@@ -481,9 +481,8 @@ eval_coerce(AnalysisState *state, EvalFrame *frame, u32 pos, EvalValue val, Type
 
     Type t = type_pool_get_info(state->type_pool, type_id);
     if (val.type.id == Type_CompInt) {
-        if (t.format == TypeFormat_FixedInt ||
-            (t.format == TypeFormat_Global &&
-             (t.global.id == Type_Usize || t.global.id == Type_Isize))) {
+        if (t.format == TypeFormat_FixedInt || t.format == TypeFormat_Usize ||
+            t.format == TypeFormat_Isize) {
             // TODO: check if this fits
             val.type = type_id;
             return val;
@@ -1082,8 +1081,21 @@ analysis_emit_fn(AnalysisState *state, FnId fn_id) {
                 u32 count = state->tir_stack_count - stack_marker;
                 TirBlock block =
                     eval_alloc_tir_block(state, state->tir_stack + stack_marker, count);
-                fn->body = block;
-                fn->tir = analysis_emit_tir_chunk(state);
+                Tir tir = analysis_emit_tir_chunk(state);
+
+                printf("TIR:\n");
+                for (u32 i = 0; i < block.count; i += 1) {
+                    TirInstId inst_id = tir_get_block_inst(&tir, block, i);
+                    tir_print(&tir, state->type_pool, state->constant_pool, inst_id, 0);
+                }
+                printf("\n");
+
+                InstStream stream =
+                    codegen_fn(&state->scratch, state->type_pool, state->constant_pool,
+                               state->fn_table, fn_id, tir, block);
+                fn->inst_stream = stream;
+                inst_stream_print(&stream);
+
                 fn->status = FnStatus_Done;
             } else {
                 fn->status = FnStatus_Failed;
@@ -1130,15 +1142,6 @@ analysis_analyze(AnalysisState *state) {
 
                 printf("analysis fn #%d:\n", entry.fn.id);
                 analysis_emit_fn(state, entry.fn);
-
-                printf("TIR:\n");
-                if (fn->status == FnStatus_Done) {
-                    for (u32 i = 0; i < fn->body.count; i += 1) {
-                        TirInstId inst_id = tir_get_block_inst(&fn->tir, fn->body, i);
-                        tir_print(&fn->tir, state->type_pool, state->constant_pool, inst_id, 0);
-                    }
-                }
-                printf("\n");
             } break;
         }
     }

@@ -1,19 +1,20 @@
+// keep this consistant with TypeFormat
 typedef enum {
     Type_None,
 
     Type_NoReturn,
-    Type_Void,
-    Type_Bool,
     Type_TypeId,
 
+    Type_CompUndef,
     Type_CompInt,
     Type_CompFloat,
-    Type_CompUndef,
 
+    Type_Void,
+    Type_Bool,
     Type_Usize,
     Type_Isize,
 
-    Type_FirstUserDef,
+    Type_FirstCustom,
 } TypeIndex;
 
 typedef struct {
@@ -27,13 +28,25 @@ typedef struct {
 } TypeExtraId;
 
 typedef enum {
-    TypeFormat_Invalid,
+    TypeFormat_None,
 
-    TypeFormat_Global,
+    TypeFormat_NoReturn,
+    TypeFormat_TypeId,
+    TypeFormat_CompUndef,
+    TypeFormat_CompInt,
+    TypeFormat_CompFloat,
+
+    TypeFormat_Void,
+    TypeFormat_Bool,
+
+    TypeFormat_Usize,
+    TypeFormat_Isize,
+
     TypeFormat_FixedInt,
     TypeFormat_Float,
-    TypeFormat_Ptr,
+
     TypeFormat_Fn,
+    TypeFormat_Ptr,
 } TypeFormat;
 
 typedef struct {
@@ -63,7 +76,6 @@ typedef struct {
 typedef struct {
     TypeFormat format;
     union {
-        TypeId global;
         FixedInt fixed_int;
         FloatFormat float_format;
         PtrInfo ptr_info;
