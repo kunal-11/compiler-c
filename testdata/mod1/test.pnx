@@ -1,4 +1,7 @@
 num : u32 : 12;
+num2 : u32 : 20;
+
+num_max : u32 = num2;
 
 ArrayList :: fn(T: typeid) typeid {
 	if (T == void) @error();

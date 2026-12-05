@@ -202,11 +202,16 @@ uir_print(Uir *uir, InternPool *intern_pool, UirInstId inst_id, u32 indent) {
         } break;
 
         case Uir_NumLit: {
-            printf("num_lit %li\n", inst.num_lit);
+            printf("num_lit #%li\n", inst.num_lit);
         } break;
 
         case Uir_BoolLit: {
-            printf("bool_lit %d\n", inst.bool_lit);
+            printf("bool_lit #");
+            if (inst.bool_lit) {
+                printf("true\n");
+            } else {
+                printf("false\n");
+            };
         } break;
 
         case Uir_UndefLit: {

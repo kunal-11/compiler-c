@@ -6,5 +6,10 @@
 #include "uir.c"
 #include "type_pool.c"
 #include "const_pool.c"
-#include "analysis.c"
+#include "namespace.c"
+
+#include "debug_printer.c"
+
 #include "codegen.c"
+#include "elf_writer.c"
+#include "analysis.c"

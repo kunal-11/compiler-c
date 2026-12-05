@@ -1,184 +1,3 @@
-// tir
-internal TirInst
-tir_get_inst(Tir *tir, TirInstId inst_id) {
-    debug_assert(inst_id.id != TIR_NULL.id, STR_LIT("tir get null inst"));
-    debug_assert(inst_id.id < tir->inst_count, STR_LIT("tir inst id OOB"));
-    return tir->insts[inst_id.id];
-}
-
-internal TirInstId
-tir_get_block_inst(Tir *tir, TirBlock block, u32 idx) {
-    debug_assert(block.first.id + block.count <= tir->extra_count, STR_LIT("tir block OOB"));
-    debug_assert(idx < block.count, STR_LIT("tir block idx OOB"));
-    return (TirInstId){.id = tir->extras[block.first.id + idx]};
-}
-
-internal b32
-tir_ref_check_constant(TirRefId id) {
-    return (id.id & TIR_REF_BIT) > 0;
-}
-
-internal TirRefId
-tir_ref_from_constant(ConstantId id) {
-    debug_assert((id.id & TIR_REF_BIT) == 0, STR_LIT("constant id top bit set"));
-    return (TirRefId){.id = (id.id | TIR_REF_BIT)};
-}
-
-internal TirRefId
-tir_ref_from_inst(TirInstId id) {
-    debug_assert((id.id & TIR_REF_BIT) == 0, STR_LIT("tir inst id top bit set"));
-    return (TirRefId){.id = id.id};
-}
-
-internal ConstantId
-tir_ref_to_constant(TirRefId id) {
-    debug_assert((id.id & TIR_REF_BIT) > 0, STR_LIT("tir ref to constant top bit not set"));
-    return (ConstantId){.id = (id.id & (~TIR_REF_BIT))};
-}
-
-internal TirInstId
-tir_ref_to_inst(TirRefId id) {
-    debug_assert((id.id & TIR_REF_BIT) == 0, STR_LIT("tir ref to inst id top bit set"));
-    return (TirInstId){.id = id.id};
-}
-
-// namespace
-internal Namespace *
-namespace_init(Arena *arena) {
-    Namespace *ns = arena_push_struct(arena, Namespace);
-    ns->buckets = arena_push_array(arena, NameId, NAMESPACE_BUCKET_COUNT);
-    ns->bucket_count = NAMESPACE_BUCKET_COUNT;
-    for (u32 i = 0; i < NAMESPACE_BUCKET_COUNT; i += 1) {
-        ns->buckets[i] = NAME_NULL;
-    }
-
-    ns->names = arena_push_array(arena, Name, NAMESPACE_CAPACITY);
-    ns->name_count = 1;
-    ns->name_capacity = NAMESPACE_CAPACITY;
-
-    return ns;
-}
-
-internal Name
-namespace_get_name(Namespace *ns, NameId id) {
-    debug_assert(id.id < ns->name_count, STR_LIT("name id OOB"));
-    return ns->names[id.id];
-}
-
-internal NameId *
-namespace_get_slot(Namespace *ns, InternId id) {
-    debug_assert(id.id != INTERN_NULL.id, STR_LIT("ns get null slot"));
-    NameId *slot = &ns->buckets[id.id % ns->bucket_count];
-    while (slot->id != NAME_NULL.id) {
-        if (namespace_get_name(ns, *slot).intern_id.id == id.id) {
-            break;
-        }
-        slot = &ns->names[slot->id].next_in_hash;
-    }
-    return slot;
-}
-
-internal AddNameResult
-namespace_add_name(Namespace *ns, InternId intern_id, DeclId decl) {
-    NameId *slot = namespace_get_slot(ns, intern_id);
-    AddNameResult res = {.redeclared = false};
-    if (slot->id != NAME_NULL.id) {
-        res = (AddNameResult){
-            .redeclared = true,
-            .old_decl = namespace_get_name(ns, *slot).decl,
-        };
-    } else {
-        debug_assert(ns->name_count < ns->name_capacity, STR_LIT("namespace OOM"));
-        slot->id = ns->name_count;
-        ns->names[ns->name_count] = (Name){
-            .intern_id = intern_id,
-            .decl = decl,
-            .next_in_hash = NAME_NULL,
-        };
-        ns->name_count += 1;
-    }
-    return res;
-}
-
-internal DeclId
-namespace_find_name(Namespace *ns, InternId intern_id) {
-    NameId *slot = namespace_get_slot(ns, intern_id);
-    if (slot->id == NAME_NULL.id) {
-        return DECL_NULL;
-    }
-    return namespace_get_name(ns, *slot).decl;
-}
-
-// fn table
-internal FnTable *
-fn_table_init(Arena *arena) {
-    FnTable *table = arena_push_struct(arena, FnTable);
-    table->fns = arena_push_array(arena, Fn, FN_TABLE_CAPACITY);
-    table->capacity = FN_TABLE_CAPACITY;
-    table->count = 1;
-    return table;
-}
-
-internal FnId
-fn_table_alloc(FnTable *table, TypeId type, FileId file, Namespace *ns, Uir uir, UirInstId inst) {
-    debug_assert(table->count < table->capacity, STR_LIT("fn table OOM"));
-    FnId result = {.id = table->count};
-    table->count += 1;
-    table->fns[result.id] = (Fn){
-        .type = type,
-        .status = FnStatus_Ready,
-
-        .file = file,
-        .ns = ns,
-        .uir = uir,
-        .uir_inst = inst,
-    };
-    return result;
-}
-
-internal Fn *
-fn_table_get_fn(FnTable *table, FnId id) {
-    debug_assert(id.id != FN_NULL.id, STR_LIT("fn table get null id"));
-    debug_assert(id.id < table->count, STR_LIT("fn table id OOB"));
-    return table->fns + id.id;
-}
-
-// decl table
-internal DeclTable *
-decl_table_init(Arena *arena) {
-    DeclTable *table = arena_push_struct(arena, DeclTable);
-    table->decls = arena_push_array(arena, Decl, DECL_TABLE_CAPACITY);
-    table->capacity = DECL_TABLE_CAPACITY;
-    table->count = 1;
-    return table;
-}
-
-internal DeclId
-decl_table_alloc(DeclTable *table, FileId file, u32 pos, b32 is_const, Uir uir, Namespace *ns,
-                 UirInstId uir_inst) {
-    debug_assert(table->count < table->capacity, STR_LIT("decl table OOM"));
-    DeclId result = {.id = table->count};
-    table->count += 1;
-    table->decls[result.id] = (Decl){
-        .file = file,
-        .uir = uir,
-        .ns = ns,
-        .uir_inst = uir_inst,
-        .is_const = is_const,
-        .pos = pos,
-        .status = DeclStatus_Ready,
-    };
-    return result;
-}
-
-internal Decl *
-decl_table_get_decl(DeclTable *table, DeclId id) {
-    debug_assert(id.id != DECL_NULL.id, STR_LIT("decl table get null id"));
-    debug_assert(id.id < table->count, STR_LIT("decl table id OOB"));
-    return table->decls + id.id;
-}
-
-// eval
 internal void
 analysis_add_message(AnalysisState *state, Message message);
 
@@ -927,6 +746,8 @@ analysis_state_init(Arena *arena, InternPool *intern_pool) {
     state->type_pool = type_pool_init(arena);
     state->constant_pool = constant_pool_init(arena);
     state->fn_table = fn_table_init(arena);
+    state->codegen =
+        codegen_state_init(arena, state->type_pool, state->constant_pool, state->fn_table);
 
     state->tir_insts = arena_push_array(arena, TirInst, ANALYSIS_TIR_INST_CAPACITY);
     state->inst_count = 1;
@@ -964,22 +785,6 @@ analysis_queue_decl(AnalysisState *state, DeclId decl_id) {
     }
 }
 
-internal void
-analysis_queue_fn(AnalysisState *state, FnId fn_id) {
-
-    Fn *fn = fn_table_get_fn(state->fn_table, fn_id);
-    if (fn->status == FnStatus_Ready) {
-        AnalysisEntry entry = {
-            .type = AnalysisType_Fn,
-            .fn = fn_id,
-        };
-        analysis_queue_push_entry(&state->queue, entry);
-        fn->status = FnStatus_Queued;
-    }
-}
-
-#include "debug_printer.c"
-
 internal EvalValue
 analysis_exec_decl(AnalysisState *state, DeclId decl_id) {
     Decl *decl = decl_table_get_decl(state->decl_table, decl_id);
@@ -1005,13 +810,27 @@ analysis_exec_decl(AnalysisState *state, DeclId decl_id) {
             EvalValue value = eval_inst(state, frame, decl->uir_inst, EvalMode_Exec);
 
             if (value.format == EvalValue_FnLit) {
-                analysis_queue_fn(state, value.fn_lit);
+                Fn *fn = fn_table_get_fn(state->fn_table, value.fn_lit);
+                if (fn->status == FnStatus_Ready) {
+                    AnalysisEntry entry = {
+                        .type = AnalysisType_Fn,
+                        .fn = value.fn_lit,
+                    };
+                    analysis_queue_push_entry(&state->queue, entry);
+
+                    fn->name = intern_pool_get_string(state->intern_pool, decl->name);
+                    fn->status = FnStatus_Queued;
+                }
             }
             decl->status = DeclStatus_Done;
             decl->eval_value = value;
 
             // debug
+            printf("Decl #%d:\n", decl_id.id);
             eval_frame_print(state->type_pool, frame);
+            printf("\nResult:\n");
+            eval_value_print(state->type_pool, value);
+            printf("\n\n");
 
             flusher_flush(flusher);
             result = value;
@@ -1077,32 +896,27 @@ analysis_emit_fn(AnalysisState *state, FnId fn_id) {
                 }
             }
 
+            u32 count = state->tir_stack_count - stack_marker;
+            TirBlock block = eval_alloc_tir_block(state, state->tir_stack + stack_marker, count);
+            Tir tir = analysis_emit_tir_chunk(state);
+
+            // debug
+            printf("analysis fn #%d:\n", fn_id.id);
+            eval_frame_print(state->type_pool, frame);
+            printf("TIR:\n");
+            for (u32 i = 1; i < block.count; i += 1) {
+                TirInstId inst_id = tir_get_block_inst(&tir, block, i);
+                tir_print(&tir, state->type_pool, state->constant_pool, inst_id, 0);
+            }
+            printf("\n");
+
             if (!poisoned) {
-                u32 count = state->tir_stack_count - stack_marker;
-                TirBlock block =
-                    eval_alloc_tir_block(state, state->tir_stack + stack_marker, count);
-                Tir tir = analysis_emit_tir_chunk(state);
-
-                printf("TIR:\n");
-                for (u32 i = 0; i < block.count; i += 1) {
-                    TirInstId inst_id = tir_get_block_inst(&tir, block, i);
-                    tir_print(&tir, state->type_pool, state->constant_pool, inst_id, 0);
-                }
-                printf("\n");
-
-                InstStream stream =
-                    codegen_fn(&state->scratch, state->type_pool, state->constant_pool,
-                               state->fn_table, fn_id, tir, block);
-                fn->inst_stream = stream;
-                inst_stream_print(&stream);
+                codegen_fn(&state->scratch, state->codegen, fn_id, tir, block);
 
                 fn->status = FnStatus_Done;
             } else {
                 fn->status = FnStatus_Failed;
             }
-
-            // debug
-            eval_frame_print(state->type_pool, frame);
 
             state->tir_stack_count = stack_marker;
             flusher_flush(flusher);
@@ -1123,16 +937,7 @@ analysis_analyze(AnalysisState *state) {
                 Decl *decl = decl_table_get_decl(state->decl_table, entry.decl);
                 debug_assert(decl->status == DeclStatus_Queued || decl->status == DeclStatus_Done,
                              STR_LIT("analysis decl status invalid"));
-
-                printf("Decl #%d:\n", entry.decl.id);
-                EvalValue value = analysis_exec_decl(state, entry.decl);
-
-                printf("Result:\n");
-                debug_assert(decl->status == DeclStatus_Done,
-                             STR_LIT("analysis decl status invalid"));
-
-                eval_value_print(state->type_pool, value);
-                printf("\n\n");
+                analysis_exec_decl(state, entry.decl);
             } break;
 
             case AnalysisType_Fn: {
@@ -1140,7 +945,6 @@ analysis_analyze(AnalysisState *state) {
                 debug_assert(fn->status != FnStatus_Ready && fn->status != FnStatus_InProgress,
                              STR_LIT("analysis fn status invalid"));
 
-                printf("analysis fn #%d:\n", entry.fn.id);
                 analysis_emit_fn(state, entry.fn);
             } break;
         }
