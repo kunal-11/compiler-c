@@ -37,16 +37,16 @@ typedef struct {
     u16 type;      // 1   = ET_REL (relocatable)
     u16 machine;   // 62  = EM_X86_64
     u32 version;   // 1
-    u64 entry;     // 0   (no entry point in a .o)
-    u64 phoff;     // 0   (no program headers)
+    u64 entry;     // 0
+    u64 phoff;     // 0
     u64 shoff;     // file offset of the section header table
     u32 flags;     // 0
     u16 ehsize;    // 64
     u16 phentsize; // 0
     u16 phnum;     // 0
     u16 shentsize; // 64
-    u16 shnum;     // number of sections (5)
-    u16 shstrndx;  // index of .shstrtab (4)
+    u16 shnum;     // number of sections
+    u16 shstrndx;  // index of .shstrtab
 } ElfHeader;
 
 internal void
@@ -69,14 +69,14 @@ elf_write_object(Arena *arena, SymbolTable *symbol_table) {
                 // align to 16
                 u32 old_len = text_len;
                 text_len = (u32)align_up(text_len, 16);
-                for (u32 i = old_len; i < text_len; i += 1) {
+                for (u32 j = old_len; j < text_len; j += 1) {
                     *arena_push_struct(arena, u8) = 0xCC;
                 }
 
                 symbol->section_offset = text_len;
                 symbol->section_size = stream.used;
-                for (u32 i = 0; i < stream.used; i += 1) {
-                    *arena_push_struct(arena, u8) = stream.bytes[i];
+                for (u32 j = 0; j < stream.used; j += 1) {
+                    *arena_push_struct(arena, u8) = stream.bytes[j];
                 }
                 text_len += stream.used;
             } break;
@@ -91,8 +91,8 @@ elf_write_object(Arena *arena, SymbolTable *symbol_table) {
         if (symbol->name.len != 0) {
             symbol->name_offset = strtab_len;
             symbol->name_size = (u32)(symbol->name.len + 1);
-            for (u32 i = 0; i < symbol->name.len; i += 1) {
-                *arena_push_struct(arena, u8) = symbol->name.bytes[i];
+            for (u32 j = 0; j < symbol->name.len; j += 1) {
+                *arena_push_struct(arena, u8) = symbol->name.bytes[j];
             }
             *arena_push_struct(arena, u8) = 0;
             strtab_len += symbol->name.len + 1;

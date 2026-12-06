@@ -1,4 +1,25 @@
 num : u32 : 12;
+
+
+└── const: num
+    ├── identifier: u32
+    └── num_lit: 12
+
+%2 = comp_block {
+    %3 = global_value #u32
+    %4 = num_lit #12
+    %5 = coerce (%3) %4
+    %6 = break :%2 %5
+}
+
+Decl #1:
+%2: u32 = 12
+%3: typeid = u32
+%4: comp_int = 12
+%5: u32 = 12
+%6: noreturn
+
+
 num2 : u32 : 20;
 
 num_max : u32 = num2;
@@ -22,7 +43,7 @@ main :: fn () u32 {
 	return y;
 };
 
-proc :: fn (a1: u32, a2: u32, a3: u64, a4: bool) u32 {
+proc1 :: fn (a1: u32, a2: u32, a3: u64, a4: bool) u32 {
 	val := a1 + a2;
 	return val;
 };
