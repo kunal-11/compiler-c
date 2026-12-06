@@ -33,11 +33,6 @@ typedef struct {
 } ElfSectionHeader;
 
 typedef struct {
-    char *name;
-    ElfSectionHeader header;
-} ElfSection;
-
-typedef struct {
     u8 ident[16];
     u16 type;
     u16 machine;
