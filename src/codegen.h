@@ -117,8 +117,8 @@ typedef struct {
     b8 is_exported;
     u8 align_bytes;
 
-    u32 section_offset;
-    u32 section_size;
+    u64 section_offset;
+    u64 section_size;
 
     u32 name_offset;
     u32 name_size;

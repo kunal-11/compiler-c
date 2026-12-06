@@ -33,75 +33,94 @@ typedef struct {
 } ElfSectionHeader;
 
 typedef struct {
-    u8 ident[16];  // 7F 'E' 'L' 'F', class=2, data=1, version=1, osabi=0, abiver=0, 7 zero bytes
-    u16 type;      // 1   = ET_REL (relocatable)
-    u16 machine;   // 62  = EM_X86_64
-    u32 version;   // 1
-    u64 entry;     // 0
-    u64 phoff;     // 0
-    u64 shoff;     // file offset of the section header table
-    u32 flags;     // 0
-    u16 ehsize;    // 64
-    u16 phentsize; // 0
-    u16 phnum;     // 0
-    u16 shentsize; // 64
-    u16 shnum;     // number of sections
-    u16 shstrndx;  // index of .shstrtab
+    char *name;
+    ElfSectionHeader header;
+} ElfSection;
+
+typedef struct {
+    u8 ident[16];
+    u16 type;
+    u16 machine;
+    u32 version;
+    u64 entry;
+    u64 phoff;
+    u64 shoff;
+    u32 flags;
+    u16 ehsize;
+    u16 phentsize;
+    u16 phnum;
+    u16 shentsize;
+    u16 shnum;
+    u16 shstrndx;
 } ElfHeader;
 
-internal void
-arena_push_buffer(Arena *arena, Buffer buf) {
-    for (u32 i = 0; i < buf.len; i += 1) {
-        *arena_push_struct(arena, u8) = buf.bytes[i];
+char *output = "testdata/mod1/test.o";
+u8 null_byte = 0;
+
+internal u32
+elf_align_file(FILE *file, u32 align) {
+    u8 pad_byte = 0xCC;
+    u32 pads = 0;
+    while (ftell(file) % align != 0) {
+        fwrite(&pad_byte, 1, 1, file);
+        pads += 1;
     }
+    return pads;
 }
 
 internal void
-elf_write_object(Arena *arena, SymbolTable *symbol_table) {
-    u8 *text_bytes = arena_peek_struct(arena, u8);
-    u32 text_len = 0;
+elf_write_object(SymbolTable *symbol_table) {
+    FILE *file = fopen(output, "wb");
+    if (file == 0) {
+        debug_log_error(STR_LIT("open output file failed"));
+        goto cleanup;
+    }
+
+    // leave space for elf header
+    if (fseek(file, sizeof(ElfHeader), SEEK_SET) != 0) {
+        debug_log_error(STR_LIT("object file seek failed"));
+        goto cleanup;
+    }
+
+    // write text section
+    u64 text_offset = (u64)ftell(file);
+    usize text_len = 0;
     for (u32 i = 1; i < symbol_table->count; i += 1) {
         Symbol *symbol = &symbol_table->symbols[i];
         switch (symbol->type) {
             case SymbolType_Fn: {
                 InstStream stream = symbol->inst_stream;
-
-                // align to 16
-                u32 old_len = text_len;
-                text_len = (u32)align_up(text_len, 16);
-                for (u32 j = old_len; j < text_len; j += 1) {
-                    *arena_push_struct(arena, u8) = 0xCC;
-                }
+                text_len += elf_align_file(file, 16);
 
                 symbol->section_offset = text_len;
                 symbol->section_size = stream.used;
-                for (u32 j = 0; j < stream.used; j += 1) {
-                    *arena_push_struct(arena, u8) = stream.bytes[j];
-                }
+                fwrite(stream.bytes, 1, stream.used, file);
                 text_len += stream.used;
             } break;
         }
     }
 
-    u8 *strtab_bytes = arena_peek_struct(arena, u8);
+    // write symbol names
+    u64 strtab_offset = (u64)ftell(file);
     u32 strtab_len = 1;
-    *arena_push_struct(arena, u8) = 0;
+    fwrite(&null_byte, 1, 1, file);
     for (u32 i = 1; i < symbol_table->count; i += 1) {
         Symbol *symbol = &symbol_table->symbols[i];
         if (symbol->name.len != 0) {
             symbol->name_offset = strtab_len;
             symbol->name_size = (u32)(symbol->name.len + 1);
-            for (u32 j = 0; j < symbol->name.len; j += 1) {
-                *arena_push_struct(arena, u8) = symbol->name.bytes[j];
-            }
-            *arena_push_struct(arena, u8) = 0;
+            fwrite(symbol->name.bytes, 1, symbol->name.len, file);
+            fwrite(&null_byte, 1, 1, file);
             strtab_len += symbol->name.len + 1;
         }
     }
 
-    ElfSymbol *symbols = arena_peek_struct(arena, ElfSymbol);
-    u32 symbol_len = 1;
-    *arena_push_struct(arena, ElfSymbol) = (ElfSymbol){0};
+    // write symbol table
+    elf_align_file(file, __alignof__(ElfSymbol));
+    u64 symtab_offset = (u64)ftell(file);
+    u32 symbol_count = 1;
+    ElfSymbol null_symbol = (ElfSymbol){0};
+    fwrite(&null_symbol, sizeof(ElfSymbol), 1, file);
     for (u32 i = 1; i < symbol_table->count; i += 1) {
         Symbol *symbol = &symbol_table->symbols[i];
         if (symbol->name.len != 0) {
@@ -121,36 +140,101 @@ elf_write_object(Arena *arena, SymbolTable *symbol_table) {
                 .value = symbol->section_offset,
                 .size = symbol->section_size,
             };
-            *arena_push_struct(arena, ElfSymbol) = elf_symbol;
-            symbol_len += 1;
+            fwrite(&elf_symbol, sizeof(ElfSymbol), 1, file);
+            symbol_count += 1;
         }
     }
 
-    u8 *shstrtab_bytes = arena_peek_struct(arena, u8);
+    // write section names
+    u64 shstrtab_offset = (u64)ftell(file);
     u32 shstrtab_len = 1;
-    *arena_push_struct(arena, u8) = 0;
+    fwrite(&null_byte, 1, 1, file);
 
     u32 text_name_offset = shstrtab_len;
-    Buffer text_name = STR_LIT(".text");
-    arena_push_buffer(arena, text_name);
-    *arena_push_struct(arena, u8) = 0;
-    shstrtab_len += text_name.len + 1;
+    fwrite(".text", 1, sizeof(".text"), file);
+    shstrtab_len += sizeof(".text");
 
     u32 symtab_name_offset = shstrtab_len;
-    Buffer symtab_name = STR_LIT(".symtab");
-    arena_push_buffer(arena, symtab_name);
-    *arena_push_struct(arena, u8) = 0;
-    shstrtab_len += symtab_name.len + 1;
+    fwrite(".symtab", 1, sizeof(".symtab"), file);
+    shstrtab_len += sizeof(".symtab");
 
     u32 strtab_name_offset = shstrtab_len;
-    Buffer strtab_name = STR_LIT(".strtab");
-    arena_push_buffer(arena, strtab_name);
-    *arena_push_struct(arena, u8) = 0;
-    shstrtab_len += strtab_name.len + 1;
+    fwrite(".strtab", 1, sizeof(".strtab"), file);
+    shstrtab_len += sizeof(".strtab");
 
     u32 shstrtab_name_offset = shstrtab_len;
-    Buffer shstrtab_name = STR_LIT(".shstrtab");
-    arena_push_buffer(arena, shstrtab_name);
-    *arena_push_struct(arena, u8) = 0;
-    shstrtab_len += shstrtab_name.len + 1;
+    fwrite(".shstrtab", 1, sizeof(".shstrtab"), file);
+    shstrtab_len += sizeof(".shstrtab");
+
+    // write section headers
+    elf_align_file(file, __alignof__(ElfSectionHeader));
+    u64 sh_offset = (u64)ftell(file);
+    ElfSectionHeader null_section = {0};
+    fwrite(&null_section, sizeof(ElfSectionHeader), 1, file);
+
+    ElfSectionHeader text_header = {
+        .name = text_name_offset,
+        .type = 1,  // SHT_PROGBITS
+        .flags = 6, // SHF_ALLOC | SHF_EXECINSTR
+        .offset = text_offset,
+        .size = text_len,
+        .addr_align = 16,
+    };
+    fwrite(&text_header, sizeof(ElfSectionHeader), 1, file);
+
+    ElfSectionHeader symtab_header = {
+        .name = symtab_name_offset,
+        .type = 2, // SHT_SYMTAB
+        .offset = symtab_offset,
+        .size = symbol_count * sizeof(ElfSymbol),
+        .link = 3, // index of strtab
+        .info = 1, // index of first global symbol
+        .addr_align = __alignof__(ElfSymbol),
+        .ent_size = sizeof(ElfSymbol),
+    };
+    fwrite(&symtab_header, sizeof(ElfSectionHeader), 1, file);
+
+    ElfSectionHeader strtab_header = {
+        .name = strtab_name_offset,
+        .type = 3, // SHT_STRTAB
+        .offset = strtab_offset,
+        .size = strtab_len,
+        .addr_align = 1,
+    };
+    fwrite(&strtab_header, sizeof(ElfSectionHeader), 1, file);
+
+    ElfSectionHeader shstrtab_header = {
+        .name = shstrtab_name_offset,
+        .type = 3, // SHT_STRTAB
+        .offset = shstrtab_offset,
+        .size = shstrtab_len,
+        .addr_align = 1,
+    };
+    fwrite(&shstrtab_header, sizeof(ElfSectionHeader), 1, file);
+
+    if (fseek(file, 0, SEEK_SET) != 0) {
+        debug_log_error(STR_LIT("object file seek failed"));
+        goto cleanup;
+    }
+
+    ElfHeader header = {
+        .ident = {0x7F, 'E', 'L', 'F', 2, 1, 1, 0},
+        .type = 1,     // ET_REL
+        .machine = 62, // EM_X86_64
+        .version = 1,
+        .shoff = sh_offset,
+        .ehsize = sizeof(ElfHeader),
+        .shentsize = sizeof(ElfSectionHeader),
+        .shnum = 5,
+        .shstrndx = 4,
+    };
+    fwrite(&header, sizeof(ElfHeader), 1, file);
+
+    if (ferror(file) != 0) {
+        debug_log_error(STR_LIT("error writing object file"));
+    }
+cleanup:
+    if (file != 0) {
+        fclose(file);
+    }
 }

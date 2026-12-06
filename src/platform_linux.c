@@ -101,6 +101,7 @@ main(void) {
     }
 
     analysis_analyze(analysis);
+    elf_write_object(analysis->codegen->symbol_table);
 cleanup:
     if (memory != 0) {
         free(memory);
